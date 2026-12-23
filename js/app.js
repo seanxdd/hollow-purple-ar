@@ -1,7 +1,7 @@
-import { CursedAudioEngine } from './audio.js?v=5';
-import { classifyHandPose, HollowPurpleStateMachine } from './gesture.js?v=5';
-import { HollowPurpleVFX } from './vfx.js?v=5';
-import { HandTracker, buildSyntheticHand } from './tracker.js?v=5';
+import { CursedAudioEngine } from './audio.js?v=6';
+import { classifyHandPose, HollowPurpleStateMachine } from './gesture.js?v=6';
+import { HollowPurpleVFX } from './vfx.js?v=6';
+import { HandTracker, buildSyntheticHand } from './tracker.js?v=6';
 
 const el = {
   stage: document.getElementById('stage'),
@@ -65,21 +65,21 @@ const sim = {
 };
 
 const fsm = new HollowPurpleStateMachine({
-  blueSummon: () => {
-    audio.playBlueSummon();
+  blueSummon: (snap) => {
+    audio.playBlueSummon(snap.anchor.x);
     showCutin('術式順轉', '蒼', 'theme-blue', 1200);
   },
-  redSummon: () => {
-    audio.playRedSummon();
+  redSummon: (snap) => {
+    audio.playRedSummon(snap.anchor.x);
     showCutin('術式反轉', '赫', 'theme-red', 1200);
   },
   purpleFire: (snap) => {
-    audio.playHollowPurpleFire();
+    audio.playHollowPurpleFire(snap.purpleOrigin.x);
     vfx.triggerImpactBurst(snap.purpleOrigin.x, snap.purpleOrigin.y, snap.purplePower);
     showCutin('順轉與反轉交匯', '虛式「茈」', 'theme-purple', 2200);
   },
   purpleDetonate: (snap) => {
-    audio.playDistantDetonation();
+    audio.playDistantDetonation(snap.purpleTarget.x);
     vfx.triggerDistantDetonation(snap.purpleTarget.x, snap.purpleTarget.y, snap.purplePower);
   },
   stateChange: (snap) => {
@@ -142,6 +142,7 @@ function runAutoComboDemo() {
 
 async function enterCameraMode() {
   audio.ensureContext();
+  audio.warmup(1000);
   showError('');
   el.btnStartCamera.disabled = true;
   el.loadingWrap.classList.remove('hidden');
@@ -176,12 +177,13 @@ async function enterCameraMode() {
 
 function enterSimMode() {
   audio.ensureContext();
+  const readyPromise = audio.warmup(600);
   tracker.stopCamera();
   mode = 'SIM';
   fsm.reset();
   sim.pose = 'NEUTRAL';
   sim.x = 0.5;
-  sim.y = 0.56;
+  sim.y = 0.64;
 
   el.stage.classList.add('sim-mode');
   el.btnAutoCombo.classList.remove('hidden');
@@ -192,12 +194,14 @@ function enterSimMode() {
   el.startOverlay.classList.add('fade-out');
   setTimeout(() => el.startOverlay.classList.add('hidden'), 340);
 
-  // Kick off one clean auto-combo demo on entering sim mode so the user sees the magic right away!
-  setTimeout(() => {
-    if (mode === 'SIM' && fsm.castCount === 0 && sim.pose === 'NEUTRAL') {
-      runAutoComboDemo();
-    }
-  }, 280);
+  // Wait briefly for MP3 decode before running the opening auto-combo demo
+  readyPromise.then(() => {
+    setTimeout(() => {
+      if (mode === 'SIM' && fsm.castCount === 0 && sim.pose === 'NEUTRAL') {
+        runAutoComboDemo();
+      }
+    }, 180);
+  });
 }
 
 // Button & HUD event bindings

@@ -1,16 +1,23 @@
-const CACHE_NAME = 'hollow-purple-pwa-v5';
+const CACHE_NAME = 'hollow-purple-pwa-v6';
 const APP_SHELL = [
   './',
   './index.html',
-  './styles.css',
+  './styles.css?v=4',
   './manifest.webmanifest',
   './icon.svg',
-  './js/audio.js',
-  './js/gesture.js',
-  './js/shader.js',
-  './js/vfx.js',
-  './js/tracker.js',
-  './js/app.js'
+  './js/audio.js?v=6',
+  './js/gesture.js?v=6',
+  './js/shader.js?v=6',
+  './js/vfx.js?v=6',
+  './js/tracker.js?v=6',
+  './js/app.js?v=6',
+  './assets/sfx/blue_summon.mp3?v=6',
+  './assets/sfx/blue_loop.mp3?v=6',
+  './assets/sfx/red_summon.mp3?v=6',
+  './assets/sfx/red_loop.mp3?v=6',
+  './assets/sfx/converge_riser.mp3?v=6',
+  './assets/sfx/purple_launch.mp3?v=6',
+  './assets/sfx/purple_detonate.mp3?v=6'
 ];
 
 self.addEventListener('install', (event) => {
@@ -31,7 +38,7 @@ self.addEventListener('activate', (event) => {
   self.clients.claim();
 });
 
-// Network-first so online phones ALWAYS get the latest VFX immediately, with offline cache fallback
+// Network-first so online phones ALWAYS get the latest VFX & SFX immediately
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
   const url = new URL(event.request.url);
