@@ -7,7 +7,7 @@
  *   and subtle dark rubble specks.
  */
 
-import { AnimeShaderRenderer } from './shader.js?v=8';
+import { AnimeShaderRenderer } from './shader.js?v=9';
 
 const HAND_CONNECTIONS = [
   [0, 1], [1, 2], [2, 3], [3, 4],
@@ -188,11 +188,11 @@ export class HollowPurpleVFX {
       shakePxY += (Math.random() - 0.5) * tremor;
     }
 
-    // Pre-launch Blue & Red positions
+    // Pre-launch Blue & Red positions — locked directly onto Index (#8) & Middle (#12) fingertips!
     const aspect = this.width / Math.max(1, this.height);
-    const orbitY = 0.14;
+    const orbitY = 0.11;
     const orbitX = orbitY / Math.max(0.55, aspect);
-    const smooth = 1 - Math.exp(-safeDt * 13);
+    const smooth = 1 - Math.exp(-safeDt * (snap.state === 'CONVERGING' ? 14 : 26));
 
     const showBlue = snap.state === 'BLUE' || snap.blueReady || snap.state === 'CONVERGING';
     const showRed = snap.state === 'RED' || snap.redReady || snap.state === 'CONVERGING';
@@ -201,7 +201,7 @@ export class HollowPurpleVFX {
     let targetRed = null;
 
     if (snap.state === 'CONVERGING') {
-      const sep = 1.05 - snap.convergeCharge * 0.94;
+      const sep = 0.95 - snap.convergeCharge * 0.88;
       const omega = this.time * (6.4 + snap.convergeCharge * 17.5);
       targetBlue = {
         x: snap.anchor.x + Math.cos(omega) * orbitX * sep,
@@ -213,20 +213,14 @@ export class HollowPurpleVFX {
       };
     } else {
       if (showBlue) {
-        targetBlue = snap.state === 'BLUE'
-          ? { x: snap.anchor.x, y: snap.anchor.y - 0.045 }
-          : {
-              x: snap.anchor.x - orbitX * 0.95 + Math.cos(this.time * 2.6) * 0.01,
-              y: snap.anchor.y - 0.055 + Math.sin(this.time * 3.1) * 0.012
-            };
+        targetBlue = snap.indexTip
+          ? { x: snap.indexTip.x, y: snap.indexTip.y }
+          : { x: snap.anchor.x, y: snap.anchor.y - 0.04 };
       }
       if (showRed) {
-        targetRed = snap.state === 'RED'
-          ? { x: snap.anchor.x, y: snap.anchor.y - 0.045 }
-          : {
-              x: snap.anchor.x + orbitX * 0.95 + Math.sin(this.time * 2.8) * 0.01,
-              y: snap.anchor.y - 0.055 + Math.cos(this.time * 3.0) * 0.012
-            };
+        targetRed = snap.middleTip
+          ? { x: snap.middleTip.x, y: snap.middleTip.y }
+          : { x: snap.anchor.x, y: snap.anchor.y - 0.04 };
       }
     }
 
@@ -400,6 +394,19 @@ export class HollowPurpleVFX {
             16 * scale, '#ff2a4b', 1.4, true
           );
         }
+      }
+
+      // Subtle crackling resonance jumping between Index Finger (蒼) & Middle Finger (赫) when both are active!
+      if (blueStr > 0.6 && redStr > 0.6 && snap.state !== 'CONVERGING' && Math.random() < 0.35) {
+        this._drawElectricArc(
+          ctx,
+          bx, by,
+          rx, ry,
+          14 * scale,
+          Math.random() > 0.5 ? '#c084fc' : '#e879f9',
+          1.15,
+          false
+        );
       }
 
       if (snap.state === 'CONVERGING') {

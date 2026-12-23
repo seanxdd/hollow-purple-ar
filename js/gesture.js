@@ -84,8 +84,18 @@ export function classifyHandPose(landmarks) {
     y: (wrist.y + indexMcp.y + middleMcp.y + pinkyMcp.y) / 4
   };
 
-  const indexTip = { x: landmarks[8].x, y: landmarks[8].y };
-  const middleTip = { x: landmarks[12].x, y: landmarks[12].y };
+  // Hover just off the exact tip of each finger along its DIP -> TIP bone direction
+  const tipOffset = (dipIdx, tipIdx, factor = 0.42) => {
+    const dip = landmarks[dipIdx];
+    const tip = landmarks[tipIdx];
+    return {
+      x: tip.x + (tip.x - dip.x) * factor,
+      y: tip.y + (tip.y - dip.y) * factor
+    };
+  };
+
+  const indexTip = tipOffset(7, 8, 0.45);
+  const middleTip = tipOffset(11, 12, 0.45);
   const twoFingerMid = {
     x: (indexTip.x + middleTip.x) / 2,
     y: (indexTip.y + middleTip.y) / 2
@@ -110,6 +120,8 @@ export class HollowPurpleStateMachine {
 
     // Smoothed anchors (normalized 0..1)
     this.anchor = { x: 0.5, y: 0.52 };
+    this.indexTip = { x: 0.45, y: 0.46 };
+    this.middleTip = { x: 0.55, y: 0.45 };
     this.prevAnchor = { x: 0.5, y: 0.52 };
     this.anchorVel = { x: 0, y: 0 };
     this.aimDir = { x: 0, y: -0.25 };
@@ -222,12 +234,22 @@ export class HollowPurpleStateMachine {
 
       const targetPalm = detection.palmCenter || targetAnchor;
       const smooth = 1 - Math.exp(-safeDt * 18);
+      const tipSmooth = 1 - Math.exp(-safeDt * 24);
       this.prevAnchor.x = this.anchor.x;
       this.prevAnchor.y = this.anchor.y;
       this.anchor.x += (targetAnchor.x - this.anchor.x) * smooth;
       this.anchor.y += (targetAnchor.y - this.anchor.y) * smooth;
       this.palm.x += (targetPalm.x - this.palm.x) * smooth;
       this.palm.y += (targetPalm.y - this.palm.y) * smooth;
+
+      if (detection.indexTip) {
+        this.indexTip.x += (detection.indexTip.x - this.indexTip.x) * tipSmooth;
+        this.indexTip.y += (detection.indexTip.y - this.indexTip.y) * tipSmooth;
+      }
+      if (detection.middleTip) {
+        this.middleTip.x += (detection.middleTip.x - this.middleTip.x) * tipSmooth;
+        this.middleTip.y += (detection.middleTip.y - this.middleTip.y) * tipSmooth;
+      }
 
       // Track smoothed flick velocity & palm-to-finger aim vector
       const vx = (this.anchor.x - this.prevAnchor.x) / Math.max(safeDt, 0.008);
@@ -420,6 +442,8 @@ export class HollowPurpleStateMachine {
       rawPose: this.rawPose,
       handPresent: this.handPresent,
       anchor: { ...this.anchor },
+      indexTip: { ...this.indexTip },
+      middleTip: { ...this.middleTip },
       palm: { ...this.palm },
       palmSize: this.palmSize,
       blueCharge: this.blueCharge,

@@ -375,10 +375,12 @@ export function buildSyntheticHand(cx, cy, pose = 'POINT_BLUE', scale = 0.22, as
   if (pinch) {
     index = [mk(-0.18, 0.02), mk(-0.18, -0.22), mk(-0.10, -0.26), mk(-0.02, -0.18)];
   } else {
-    index = finger(-0.18, 0.02, open ? -0.16 : -0.05, open || blue || red);
+    const idxSpread = open ? -0.18 : red ? -0.22 : -0.05;
+    index = finger(-0.18, 0.02, idxSpread, open || blue || red);
   }
 
-  const middle = finger(-0.04, -0.02, open ? -0.02 : 0.04, open || red);
+  const midSpread = open ? -0.02 : red ? 0.22 : 0.04;
+  const middle = finger(-0.04, -0.02, midSpread, open || red);
   const ring = finger(0.11, 0.02, 0.12, open);
   const pinky = finger(0.24, 0.10, 0.24, open);
 

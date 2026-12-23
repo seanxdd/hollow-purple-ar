@@ -1,7 +1,7 @@
-import { CursedAudioEngine } from './audio.js?v=8';
-import { classifyHandPose, HollowPurpleStateMachine } from './gesture.js?v=8';
-import { HollowPurpleVFX } from './vfx.js?v=8';
-import { HandTracker, buildSyntheticHand } from './tracker.js?v=8';
+import { CursedAudioEngine } from './audio.js?v=9';
+import { classifyHandPose, HollowPurpleStateMachine } from './gesture.js?v=9';
+import { HollowPurpleVFX } from './vfx.js?v=9';
+import { HandTracker, buildSyntheticHand } from './tracker.js?v=9';
 
 const el = {
   stage: document.getElementById('stage'),
@@ -407,11 +407,11 @@ function updateHUD(snap) {
       ? '融合就緒！瞬間彈指或五指張開發射「茈」'
       : '保持握拳或捏指，蒼與赫正在高速融合...';
   } else if (snap.blueReady && snap.redReady) {
-    el.nextHint.textContent = '雙球就緒！握拳或捏指讓「蒼 × 赫」交匯融合';
+    el.nextHint.textContent = '食指「蒼」× 中指「赫」就緒！握拳或捏指融合';
   } else if (snap.blueReady) {
-    el.nextHint.textContent = '「蒼」已就緒！伸出食指＋中指（比 2）召喚「赫」';
+    el.nextHint.textContent = '「蒼」已停在食指！伸出中指（比 2）讓「赫」停在中指';
   } else if (snap.redReady) {
-    el.nextHint.textContent = '「赫」已就緒！只伸食指（比 1）召喚「蒼」';
+    el.nextHint.textContent = '「赫」已停在中指！只伸食指（比 1）召喚「蒼」';
   } else if (snap.easyMode) {
     el.nextHint.textContent = '簡易模式：握拳或捏指直接融合，張開發射「茈」';
   } else if (mode === 'SIM') {

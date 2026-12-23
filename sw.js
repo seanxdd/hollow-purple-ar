@@ -1,16 +1,16 @@
-const CACHE_NAME = 'hollow-purple-pwa-v8';
+const CACHE_NAME = 'hollow-purple-pwa-v9';
 const APP_SHELL = [
   './',
   './index.html',
   './styles.css?v=8',
   './manifest.webmanifest',
   './icon.svg',
-  './js/audio.js?v=8',
-  './js/gesture.js?v=8',
-  './js/shader.js?v=8',
-  './js/vfx.js?v=8',
-  './js/tracker.js?v=8',
-  './js/app.js?v=8',
+  './js/audio.js?v=9',
+  './js/gesture.js?v=9',
+  './js/shader.js?v=9',
+  './js/vfx.js?v=9',
+  './js/tracker.js?v=9',
+  './js/app.js?v=9',
   './assets/sfx/blue_summon.mp3?v=6',
   './assets/sfx/blue_loop.mp3?v=6',
   './assets/sfx/red_summon.mp3?v=6',

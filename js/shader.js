@@ -223,20 +223,20 @@ void main() {
   float vig = smoothstep(0.28, 1.05, length((uv - 0.5) * av));
   col *= mix(1.0, 1.0 - vig * 0.65, 0.35 + energy * 0.65);
 
-  // --- 4. PRE-LAUNCH ORBS (BLUE / RED / CONVERGENCE) ---
+  // --- 4. PRE-LAUNCH ORBS (BLUE ON INDEX / RED ON MIDDLE / CONVERGENCE) ---
   if (u_blueStr > 0.01 && u_purpleT <= 0.001) {
     vec2 d = (uv - u_bluePos) * av;
     float r = length(d);
     float ang = atan(d.y, d.x);
-    float rad = 0.056 * (0.55 + 0.45 * u_blueStr);
+    float rad = 0.044 * (0.55 + 0.45 * u_blueStr);
     float swirlN = fbm(vec2(ang * 3.0 + log(r + 0.018) * 4.5 + u_time * 4.2, r * 14.0 + u_time * 5.8));
     float innerMask = smoothstep(rad * 1.15, rad * 0.15, r);
     float sphereBody = smoothstep(rad * (1.05 + (swirlN - 0.5) * 0.28), rad * 0.72, r);
     col *= mix(1.0, 0.35, smoothstep(rad * 1.75, rad * 0.95, r) * (1.0 - sphereBody) * 0.7 * u_blueStr);
-    float fresnel = exp(-abs(r - rad * (0.94 + (swirlN - 0.5) * 0.14)) * 78.0) * (0.65 + 0.7 * swirlN);
+    float fresnel = exp(-abs(r - rad * (0.94 + (swirlN - 0.5) * 0.14)) * 84.0) * (0.65 + 0.7 * swirlN);
     float core = exp(-pow(r / (rad * 0.52), 2.2));
-    float tightBloom = exp(-r / (rad * 1.55)) * 0.72;
-    float streak = anamorphicStreak(d, 0.14 * u_blueStr, 140.0);
+    float tightBloom = exp(-r / (rad * 1.5)) * 0.72;
+    float streak = anamorphicStreak(d, 0.12 * u_blueStr, 150.0);
     col += (vec3(0.02, 0.28, 0.98) * (tightBloom + sphereBody * (0.6 + swirlN * 1.5))
           + vec3(0.22, 0.82, 1.0) * (fresnel * 1.9 + innerMask * swirlN * 1.1 + streak * 0.7)
           + vec3(0.95, 0.99, 1.0) * (core * 2.2 + streak * 0.35)) * u_blueStr;
@@ -246,7 +246,7 @@ void main() {
     vec2 d = (uv - u_redPos) * av;
     float r = length(d);
     float ang = atan(d.y, d.x);
-    float rad = 0.038 * (0.55 + 0.45 * u_redStr);
+    float rad = 0.034 * (0.55 + 0.45 * u_redStr);
     float boil = fbm(vec2(ang * 4.0, r * 18.0 - u_time * 8.0));
     float sphereBody = smoothstep(rad * (1.1 + (boil - 0.5) * 0.25), rad * 0.65, r);
     float pinpoint = exp(-pow(r / (rad * 0.48), 2.2));
