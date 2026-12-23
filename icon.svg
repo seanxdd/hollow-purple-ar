@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="50%" r="70%">
+      <stop offset="0%" stop-color="#141320" />
+      <stop offset="100%" stop-color="#05060a" />
+    </radialGradient>
+    <radialGradient id="purpleCore" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#ffffff" />
+      <stop offset="28%" stop-color="#e9c8ff" />
+      <stop offset="58%" stop-color="#9333ea" />
+      <stop offset="85%" stop-color="#4c1d95" stop-opacity="0.7" />
+      <stop offset="100%" stop-color="#4c1d95" stop-opacity="0" />
+    </radialGradient>
+    <radialGradient id="blueOrb" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#e0f7ff" />
+      <stop offset="45%" stop-color="#0ea5e9" />
+      <stop offset="100%" stop-color="#0284c7" stop-opacity="0" />
+    </radialGradient>
+    <radialGradient id="redOrb" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#ffe4e6" />
+      <stop offset="45%" stop-color="#f43f5e" />
+      <stop offset="100%" stop-color="#be123c" stop-opacity="0" />
+    </radialGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#bg)" />
+  <circle cx="176" cy="256" r="110" fill="url(#blueOrb)" opacity="0.85" />
+  <circle cx="336" cy="256" r="110" fill="url(#redOrb)" opacity="0.85" />
+  <circle cx="256" cy="256" r="158" fill="url(#purpleCore)" />
+  <circle cx="256" cy="256" r="176" fill="none" stroke="#e2d9f3" stroke-opacity="0.28" stroke-width="3" stroke-dasharray="14 10" />
+  <text x="256" y="294" text-anchor="middle" font-family="serif" font-weight="700" font-size="132" fill="#ffffff" opacity="0.95">茈</text>
+</svg>

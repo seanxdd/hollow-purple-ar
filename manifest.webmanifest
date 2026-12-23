@@ -1,0 +1,18 @@
+{
+  "name": "虛式・茈 | 五條悟手勢特效相機",
+  "short_name": "虛式茈",
+  "description": "使用手機相機偵測單手動作，即時施放咒術迴戰五條悟「術式順轉・蒼」、「術式反轉・赫」與「虛式・茈」AR 特效。",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#06070b",
+  "theme_color": "#06070b",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
