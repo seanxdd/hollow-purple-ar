@@ -1,7 +1,7 @@
-import { CursedAudioEngine } from './audio.js?v=4';
-import { classifyHandPose, HollowPurpleStateMachine } from './gesture.js?v=4';
-import { HollowPurpleVFX } from './vfx.js?v=4';
-import { HandTracker, buildSyntheticHand } from './tracker.js?v=4';
+import { CursedAudioEngine } from './audio.js?v=5';
+import { classifyHandPose, HollowPurpleStateMachine } from './gesture.js?v=5';
+import { HollowPurpleVFX } from './vfx.js?v=5';
+import { HandTracker, buildSyntheticHand } from './tracker.js?v=5';
 
 const el = {
   stage: document.getElementById('stage'),
@@ -58,7 +58,7 @@ let cutinTimeout = null;
 // Simulator state (pointer-driven virtual hand)
 const sim = {
   x: 0.5,
-  y: 0.56,
+  y: 0.64,
   pose: 'POINT_BLUE',
   autoComboActive: false,
   autoTimers: []
@@ -76,7 +76,11 @@ const fsm = new HollowPurpleStateMachine({
   purpleFire: (snap) => {
     audio.playHollowPurpleFire();
     vfx.triggerImpactBurst(snap.purpleOrigin.x, snap.purpleOrigin.y, snap.purplePower);
-    showCutin('順轉與反轉交匯', '虛式「茈」', 'theme-purple', 2100);
+    showCutin('順轉與反轉交匯', '虛式「茈」', 'theme-purple', 2200);
+  },
+  purpleDetonate: (snap) => {
+    audio.playDistantDetonation();
+    vfx.triggerDistantDetonation(snap.purpleTarget.x, snap.purpleTarget.y, snap.purplePower);
   },
   stateChange: (snap) => {
     if (snap.state === 'CONVERGING') {

@@ -110,6 +110,9 @@ export class HollowPurpleStateMachine {
 
     // Smoothed anchors (normalized 0..1)
     this.anchor = { x: 0.5, y: 0.52 };
+    this.prevAnchor = { x: 0.5, y: 0.52 };
+    this.anchorVel = { x: 0, y: 0 };
+    this.aimDir = { x: 0, y: -0.25 };
     this.palm = { x: 0.5, y: 0.62 };
     this.palmSize = 0.16;
     this.prevPalmSize = 0.16;
@@ -134,9 +137,11 @@ export class HollowPurpleStateMachine {
     this.convergeGrace = 0;
 
     this.purpleTimer = 0;
-    this.purpleDuration = 2.55;
-    this.purpleOrigin = { x: 0.5, y: 0.5 };
+    this.purpleDuration = 2.85;
+    this.purpleOrigin = { x: 0.5, y: 0.56 };
+    this.purpleTarget = { x: 0.5, y: 0.34 };
     this.purplePower = 1.0;
+    this.purpleDetonated = false;
     this.castCount = 0;
   }
 
@@ -176,9 +181,17 @@ export class HollowPurpleStateMachine {
   update(dt, detection) {
     const safeDt = Math.min(dt, 0.08);
 
-    // Handle active Hollow Purple cinematic blast
+    // Handle active Hollow Purple 3D forward launch & distant detonation
     if (this.state === 'PURPLE_FIRE') {
       this.purpleTimer += safeDt;
+      const prog = this.purpleTimer / this.purpleDuration;
+      if (!this.purpleDetonated && prog >= 0.68) {
+        this.purpleDetonated = true;
+        if (navigator.vibrate) {
+          try { navigator.vibrate([80, 30, 140]); } catch (_) {}
+        }
+        this._emit('purpleDetonate', this.getSnapshot());
+      }
       if (this.purpleTimer >= this.purpleDuration) {
         this.state = 'IDLE';
         this.blueCharge = 0;
@@ -188,6 +201,7 @@ export class HollowPurpleStateMachine {
         this.convergeCharge = 0;
         this.convergeGrace = 0;
         this.purpleTimer = 0;
+        this.purpleDetonated = false;
         this._emit('stateChange', this.getSnapshot());
       }
       return this.getSnapshot();
@@ -208,10 +222,26 @@ export class HollowPurpleStateMachine {
 
       const targetPalm = detection.palmCenter || targetAnchor;
       const smooth = 1 - Math.exp(-safeDt * 18);
+      this.prevAnchor.x = this.anchor.x;
+      this.prevAnchor.y = this.anchor.y;
       this.anchor.x += (targetAnchor.x - this.anchor.x) * smooth;
       this.anchor.y += (targetAnchor.y - this.anchor.y) * smooth;
       this.palm.x += (targetPalm.x - this.palm.x) * smooth;
       this.palm.y += (targetPalm.y - this.palm.y) * smooth;
+
+      // Track smoothed flick velocity & palm-to-finger aim vector
+      const vx = (this.anchor.x - this.prevAnchor.x) / Math.max(safeDt, 0.008);
+      const vy = (this.anchor.y - this.prevAnchor.y) / Math.max(safeDt, 0.008);
+      this.anchorVel.x += (vx - this.anchorVel.x) * 0.35;
+      this.anchorVel.y += (vy - this.anchorVel.y) * 0.35;
+
+      if (detection.indexTip && detection.palmCenter) {
+        const dx = detection.indexTip.x - detection.palmCenter.x;
+        const dy = detection.indexTip.y - detection.palmCenter.y;
+        const len = Math.hypot(dx, dy) || 1;
+        this.aimDir.x += ((dx / len) - this.aimDir.x) * 0.25;
+        this.aimDir.y += ((dy / len) - this.aimDir.y) * 0.25;
+      }
 
       this.prevPalmSize = this.palmSize;
       if (detection.palmSize) {
@@ -255,7 +285,7 @@ export class HollowPurpleStateMachine {
     const pose = this.stablePose;
     const rate = this.sensitivity;
 
-    // Step 4: Fire Hollow Purple if converged and hand snaps/opens!
+    // Step 4: Fire Hollow Purple forward if converged and hand snaps/opens!
     const canFirePurple = this.convergeCharge >= 0.58 || this.convergeGrace > 0;
     if (canFirePurple && (pose === 'OPEN_PALM' || (this.rawPose === 'OPEN_PALM' && this.convergeCharge >= 0.72))) {
       this._triggerPurple();
@@ -276,10 +306,9 @@ export class HollowPurpleStateMachine {
       this.state = 'CONVERGING';
       this.convergeCharge = Math.min(1, this.convergeCharge + safeDt * 1.25 * rate);
       if (this.convergeCharge >= 0.58) {
-        this.convergeGrace = 1.1; // Generous window to open palm / snap
+        this.convergeGrace = 1.1;
       }
     } else if (pose === 'POINT_BLUE') {
-      // Step 1: Lapse Blue (術式順轉「蒼」)
       const enteringBlue = this.state !== 'BLUE' && this.blueCharge < 0.25;
       this.state = 'BLUE';
       this.blueCharge = Math.min(1, this.blueCharge + safeDt * 1.7 * rate);
@@ -292,7 +321,6 @@ export class HollowPurpleStateMachine {
       }
       this.convergeCharge = Math.max(0, this.convergeCharge - safeDt * 1.5);
     } else if (pose === 'TWO_RED') {
-      // Step 2: Reversal Red (術式反轉「赫」)
       const enteringRed = this.state !== 'RED' && this.redCharge < 0.25;
       this.state = 'RED';
       this.redCharge = Math.min(1, this.redCharge + safeDt * 1.7 * rate);
@@ -305,9 +333,7 @@ export class HollowPurpleStateMachine {
       }
       this.convergeCharge = Math.max(0, this.convergeCharge - safeDt * 1.5);
     } else {
-      // Neutral / transitional frame
       if (this.convergeGrace > 0) {
-        // Keep converging visuals alive briefly while fingers open for the snap
         this.state = 'CONVERGING';
       } else {
         this.state = 'IDLE';
@@ -327,15 +353,30 @@ export class HollowPurpleStateMachine {
   _triggerPurple() {
     this.state = 'PURPLE_FIRE';
     this.purpleTimer = 0;
-    this.purpleOrigin = { x: this.anchor.x, y: this.anchor.y };
+    this.purpleDetonated = false;
+
+    // Launch starts right above the hand/fingertips
+    const ox = Math.max(0.14, Math.min(0.86, this.anchor.x));
+    const oy = Math.max(0.24, Math.min(0.82, this.anchor.y - 0.03));
+    this.purpleOrigin = { x: ox, y: oy };
+
+    // Calculate dramatic forward vanishing-point target influenced by hand flick & aim vector
+    const flickX = Math.max(-0.22, Math.min(0.22, this.anchorVel.x * 0.14 + this.aimDir.x * 0.12));
+    const flickY = Math.max(-0.18, Math.min(0.10, this.anchorVel.y * 0.10));
+    const tx = Math.max(0.22, Math.min(0.78, 0.5 + (ox - 0.5) * 0.25 + flickX));
+    // Project upward/forward into perspective horizon so forward travel is unmistakable!
+    const baseHorizonY = oy > 0.45 ? Math.max(0.22, oy - 0.26) : 0.24;
+    const ty = Math.max(0.18, Math.min(0.56, baseHorizonY + flickY));
+    this.purpleTarget = { x: tx, y: ty };
+
     const pushDelta = Math.max(0, this.palmSize - this.prevPalmSize);
-    this.purplePower = Math.min(1.45, 1.0 + this.convergeCharge * 0.28 + pushDelta * 5.0);
+    this.purplePower = Math.min(1.4, 1.0 + this.convergeCharge * 0.24 + pushDelta * 4.5);
     this.castCount += 1;
     this.convergeGrace = 0;
 
     if (navigator.vibrate) {
       try {
-        navigator.vibrate([35, 25, 110, 35, 180]);
+        navigator.vibrate([45, 25, 130]);
       } catch (_) {}
     }
 
@@ -344,10 +385,11 @@ export class HollowPurpleStateMachine {
   }
 
   /**
-   * Manually trigger Hollow Purple (e.g., from quick demo button)
+   * Manually trigger Hollow Purple forward launch (e.g., from quick demo button)
    */
-  forceFirePurple(origin = { x: 0.5, y: 0.48 }) {
-    this.anchor = { ...origin };
+  forceFirePurple(origin = { x: 0.5, y: 0.62 }) {
+    this.anchor = { x: origin.x, y: origin.y + 0.03 };
+    this.anchorVel = { x: 0, y: 0 };
     this.blueReady = true;
     this.redReady = true;
     this.blueCharge = 1;
@@ -389,7 +431,9 @@ export class HollowPurpleStateMachine {
       purpleDuration: this.purpleDuration,
       purpleProgress: this.state === 'PURPLE_FIRE' ? this.purpleTimer / this.purpleDuration : 0,
       purpleOrigin: { ...this.purpleOrigin },
+      purpleTarget: { ...this.purpleTarget },
       purplePower: this.purplePower,
+      purpleDetonated: this.purpleDetonated,
       castCount: this.castCount,
       easyMode: this.easyMode
     };

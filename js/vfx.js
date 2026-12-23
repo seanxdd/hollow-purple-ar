@@ -1,13 +1,13 @@
 /**
- * Dual-Layer Anime VFX Composer for Hollow Purple (虛式「茈」):
- * - Layer 1 (WebGL GPU Shader): Gravitational lensing on live camera, high-contrast spherical
- *   turbulent plasma, anamorphic lens flares, chromatic aberration, and 3-frame impact flash.
- * - Layer 2 (2D Additive Electric Overlay): Razor-thin jagged anime lightning arcs (pure white core
- *   + glowing plasma halo, zero cartoon outlines), high-velocity micro sparks/embers, curved orbital
- *   energy ribbons, and subtle dark floating rock specks.
+ * Dual-Layer Anime VFX Composer for Hollow Purple (虛式「茈」) — 3D Forward Launch Edition:
+ * - Layer 1 (WebGL GPU Shader): Live camera gravitational lensing, 3D conical erasure wake beam,
+ *   speeding turbulent Hollow Purple orb shrinking into depth, and distant horizon detonation dome.
+ * - Layer 2 (2D Additive Electric Overlay): Perspective-tilted supersonic wake rings pinned along
+ *   the flight trajectory, trailing forked lightning crackling back along the wake, motion sparks,
+ *   and subtle dark rubble specks.
  */
 
-import { AnimeShaderRenderer } from './shader.js?v=4';
+import { AnimeShaderRenderer } from './shader.js?v=5';
 
 const HAND_CONNECTIONS = [
   [0, 1], [1, 2], [2, 3], [3, 4],
@@ -36,9 +36,11 @@ export class HollowPurpleVFX {
     this.hasBluePos = false;
     this.hasRedPos = false;
 
-    this.sparks = [];   // Crisp glowing pinpoint sparks & motion trails
-    this.debris = [];   // Small dark silhouetted rubble specks with violet rim
-    this.rings = [];    // Crisp thin supersonic energy shockwave rings
+    this.sparks = [];
+    this.debris = [];
+    this.rings = [];      // Flat screen-space shockwaves (muzzle & detonation)
+    this.wakeRings = [];  // 3D perspective-tilted sonic boom rings along flight path
+    this.lastWakeRingT = -1;
 
     this.resize();
   }
@@ -57,61 +59,100 @@ export class HollowPurpleVFX {
     this.showSkeleton = Boolean(show);
   }
 
+  /**
+   * Muzzle ignition recoil burst right at the user's hand as Hollow Purple launches forward!
+   */
   triggerImpactBurst(nx, ny, power = 1.0) {
     const cx = nx * this.width;
     const cy = ny * this.height;
     this.shake = 22 * power;
+    this.lastWakeRingT = 0.06;
 
-    // Crisp supersonic shock rings (thin, razor-sharp anime rings)
+    // Sharp muzzle launch shockwaves at hand
     this.rings.push(
-      { x: cx, y: cy, r: 18, maxR: Math.max(this.width, this.height) * 0.95, speed: 1280, w: 3.2, color: '#ffffff' },
-      { x: cx, y: cy, r: 10, maxR: Math.max(this.width, this.height) * 1.1, speed: 940, w: 5.5, color: '#d8b4fe' },
-      { x: cx, y: cy, r: 6, maxR: Math.max(this.width, this.height) * 0.72, speed: 680, w: 2.2, color: '#e879f9' }
+      { x: cx, y: cy, r: 16, maxR: Math.max(this.width, this.height) * 0.72, speed: 1380, w: 3.4, color: '#ffffff' },
+      { x: cx, y: cy, r: 10, maxR: Math.max(this.width, this.height) * 0.88, speed: 980, w: 5.0, color: '#d8b4fe' }
     );
 
-    // 110 crisp high-velocity pinpoint sparks & light streaks
+    // Muzzle recoil sparks blasting outward from hand
     const palette = ['#ffffff', '#f5d0fe', '#d946ef', '#a855f7', '#38bdf8', '#fb7185'];
-    for (let i = 0; i < 110; i++) {
+    for (let i = 0; i < 80; i++) {
       const ang = Math.random() * Math.PI * 2;
-      const spd = (180 + Math.random() * 880) * power;
+      const spd = (180 + Math.random() * 820) * power;
       this._pushSpark({
-        x: cx + Math.cos(ang) * (10 + Math.random() * 32),
-        y: cy + Math.sin(ang) * (10 + Math.random() * 32),
+        x: cx + Math.cos(ang) * 14,
+        y: cy + Math.sin(ang) * 14,
         vx: Math.cos(ang) * spd,
         vy: Math.sin(ang) * spd,
-        size: 1.0 + Math.random() * 2.4,
-        tail: 0.045 + Math.random() * 0.055,
+        size: 1.0 + Math.random() * 2.2,
+        tail: 0.048,
         color: palette[i % palette.length],
-        life: 0.45 + Math.random() * 1.1,
-        drag: 0.94
+        life: 0.4 + Math.random() * 0.85,
+        drag: 0.93
       });
     }
 
-    // Subtle, small angular ground-erasure rubble specks (not oversized cartoon polygons)
-    for (let i = 0; i < 24; i++) {
+    // Small rubble specks kicked up by launch recoil
+    for (let i = 0; i < 18; i++) {
       const ang = Math.random() * Math.PI * 2;
-      const spd = (140 + Math.random() * 480) * power;
-      const sides = 4 + Math.floor(Math.random() * 2);
-      const poly = [];
-      for (let k = 0; k < sides; k++) {
-        const pa = (k / sides) * Math.PI * 2 + (Math.random() - 0.5) * 0.45;
-        const pr = 0.5 + Math.random() * 0.5;
-        poly.push({ x: Math.cos(pa) * pr, y: Math.sin(pa) * pr });
-      }
+      const spd = (150 + Math.random() * 440) * power;
+      const poly = this._makePoly();
       this.debris.push({
-        x: cx + Math.cos(ang) * (24 + Math.random() * 42),
-        y: cy + Math.sin(ang) * (24 + Math.random() * 42),
+        x: cx + Math.cos(ang) * 26,
+        y: cy + Math.sin(ang) * 26,
         vx: Math.cos(ang) * spd,
         vy: Math.sin(ang) * spd,
-        size: 2.5 + Math.random() * 5.2,
-        grow: 0.7 + Math.random() * 1.1,
+        size: 2.2 + Math.random() * 4.5,
+        grow: 0.65,
         rot: Math.random() * Math.PI * 2,
         vrot: (Math.random() - 0.5) * 16,
         poly,
-        life: 0.55 + Math.random() * 0.8,
-        maxLife: 1.3
+        life: 0.5 + Math.random() * 0.75,
+        maxLife: 1.2
       });
     }
+  }
+
+  /**
+   * Distant horizon impact detonation when the launched orb hits maximum Z depth!
+   */
+  triggerDistantDetonation(tx, ty, power = 1.0) {
+    const cx = tx * this.width;
+    const cy = ty * this.height;
+    this.shake = 16 * power;
+
+    this.rings.push(
+      { x: cx, y: cy, r: 8, maxR: Math.max(this.width, this.height) * 0.85, speed: 1050, w: 3.5, color: '#ffffff' },
+      { x: cx, y: cy, r: 6, maxR: Math.max(this.width, this.height) * 1.0, speed: 780, w: 5.5, color: '#c084fc' }
+    );
+
+    const palette = ['#ffffff', '#f5d0fe', '#e879f9', '#a855f7'];
+    for (let i = 0; i < 75; i++) {
+      const ang = Math.random() * Math.PI * 2;
+      const spd = (140 + Math.random() * 640) * power;
+      this._pushSpark({
+        x: cx,
+        y: cy,
+        vx: Math.cos(ang) * spd,
+        vy: Math.sin(ang) * spd,
+        size: 1.0 + Math.random() * 2.0,
+        tail: 0.045,
+        color: palette[i % palette.length],
+        life: 0.45 + Math.random() * 0.85,
+        drag: 0.94
+      });
+    }
+  }
+
+  _makePoly() {
+    const sides = 4 + Math.floor(Math.random() * 2);
+    const poly = [];
+    for (let k = 0; k < sides; k++) {
+      const pa = (k / sides) * Math.PI * 2 + (Math.random() - 0.5) * 0.45;
+      const pr = 0.5 + Math.random() * 0.5;
+      poly.push({ x: Math.cos(pa) * pr, y: Math.sin(pa) * pr });
+    }
+    return poly;
   }
 
   _pushSpark(s) {
@@ -141,7 +182,7 @@ export class HollowPurpleVFX {
       shakePxY += (Math.random() - 0.5) * tremor;
     }
 
-    // Orb normalized positions
+    // Pre-launch Blue & Red positions
     const aspect = this.width / Math.max(1, this.height);
     const orbitY = 0.14;
     const orbitX = orbitY / Math.max(0.55, aspect);
@@ -210,7 +251,7 @@ export class HollowPurpleVFX {
     const blueStr = showBlue ? (snap.blueReady ? 1 : Math.max(0.28, snap.blueCharge)) : 0;
     const redStr = showRed ? (snap.redReady ? 1 : Math.max(0.28, snap.redCharge)) : 0;
 
-    // 3-frame anime impact flash (first 135ms)
+    // 3-frame anime impact flash at launch (0..135ms)
     let impactPhase = 0;
     if (snap.state === 'PURPLE_FIRE') {
       if (snap.purpleTimer < 0.045) impactPhase = 1;
@@ -218,13 +259,40 @@ export class HollowPurpleVFX {
       else if (snap.purpleTimer < 0.135) impactPhase = 3;
     }
 
-    const centerPos = snap.state === 'PURPLE_FIRE'
-      ? snap.purpleOrigin
-      : (this.hasBluePos && this.hasRedPos && snap.state === 'CONVERGING')
-        ? { x: (this.blueNorm.x + this.redNorm.x) * 0.5, y: (this.blueNorm.y + this.redNorm.y) * 0.5 }
-        : { x: snap.anchor.x, y: snap.anchor.y - 0.03 };
+    // Compute 3D Forward Launch trajectory: origin -> target across z = 0..1!
+    let purpleZ = 0;
+    let purplePos = { x: snap.anchor.x, y: snap.anchor.y - 0.03 };
+    let centerPos = { x: snap.anchor.x, y: snap.anchor.y - 0.03 };
 
-    // === LAYER 1: GPU SHADER (Camera Lensing + High-Contrast Volumetric Plasma + Anamorphic Flares) ===
+    if (snap.state === 'PURPLE_FIRE') {
+      const t = snap.purpleProgress;
+      const origin = snap.purpleOrigin;
+      const target = snap.purpleTarget || { x: 0.5, y: 0.3 };
+      centerPos = origin;
+
+      // Rocket forward from t = 0.07 to t = 0.68 with explosive ballistic acceleration!
+      if (t <= 0.07) {
+        purpleZ = 0;
+      } else if (t < 0.68) {
+        const u = (t - 0.07) / 0.61;
+        purpleZ = Math.pow(u, 0.72);
+      } else {
+        purpleZ = 1.0;
+      }
+
+      purplePos = {
+        x: origin.x + (target.x - origin.x) * purpleZ,
+        y: origin.y + (target.y - origin.y) * purpleZ
+      };
+    } else if (this.hasBluePos && this.hasRedPos && snap.state === 'CONVERGING') {
+      centerPos = {
+        x: (this.blueNorm.x + this.redNorm.x) * 0.5,
+        y: (this.blueNorm.y + this.redNorm.y) * 0.5
+      };
+      purplePos = centerPos;
+    }
+
+    // === LAYER 1: GPU SHADER (Warped Camera + 3D Wake Tunnel + Speeding Orb + Horizon Detonation) ===
     this.glRenderer.render({
       video: videoInfo.video || null,
       cameraActive: Boolean(videoInfo.cameraActive),
@@ -235,6 +303,8 @@ export class HollowPurpleVFX {
       redPos: this.redNorm,
       redStr: snap.state === 'PURPLE_FIRE' ? 0 : redStr,
       centerPos,
+      purplePos,
+      purpleZ,
       converge: snap.state === 'CONVERGING' ? snap.convergeCharge : 0,
       purpleT: snap.state === 'PURPLE_FIRE' ? snap.purpleProgress : 0,
       purplePower: snap.purplePower || 1.0,
@@ -243,7 +313,7 @@ export class HollowPurpleVFX {
       shakeY: shakePxY / Math.max(1, this.height)
     });
 
-    // === LAYER 2: RAZOR-THIN ELECTRIC ARCS, MICRO SPARKS, SHOCK RINGS & SKELETON ===
+    // === LAYER 2: 3D SONIC BOOM WAKE RINGS, TRAILING LIGHTNING, SPARKS & SKELETON ===
     const ctx = this.ctx;
     ctx.save();
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
@@ -262,7 +332,8 @@ export class HollowPurpleVFX {
     const ry = this.redNorm.y * this.height;
 
     if (snap.state !== 'PURPLE_FIRE') {
-      // Blue inward gravitational sparks & thin cyan surface arcs
+      this.lastWakeRingT = -1;
+
       if (blueStr > 0.1) {
         for (let k = 0; k < 2; k++) {
           if (Math.random() < 0.72) {
@@ -295,7 +366,6 @@ export class HollowPurpleVFX {
         }
       }
 
-      // Red outward scorching sparks & sharp crimson arcs
       if (redStr > 0.1) {
         for (let k = 0; k < 2; k++) {
           if (Math.random() < 0.78) {
@@ -326,7 +396,6 @@ export class HollowPurpleVFX {
         }
       }
 
-      // Convergence violent plasma arcs & swirling energy sparks
       if (snap.state === 'CONVERGING') {
         const p = snap.convergeCharge;
         const cx = centerPos.x * this.width;
@@ -341,83 +410,137 @@ export class HollowPurpleVFX {
             true
           );
         }
-        // Subtle inward anime speed streaks when charge > 50%
         if (p > 0.5) {
           this._drawSpeedLines(ctx, cx, cy, (p - 0.5) / 0.5, 'rgba(245, 208, 254, 0.32)', 22);
         }
       }
     } else {
-      // === HOLLOW PURPLE ELECTRIC TENDRILS, ORBITAL RIBBONS & SPARKS ===
+      // === HOLLOW PURPLE 3D FORWARD FLIGHT OVERLAY ===
       const t = snap.purpleProgress;
-      const pCx = (snap.purpleOrigin.x + (0.5 - snap.purpleOrigin.x) * Math.min(1, t * 1.6)) * this.width;
-      const pCy = (snap.purpleOrigin.y + (0.47 - snap.purpleOrigin.y) * Math.min(1, t * 1.6)) * this.height;
-      const growth = t < 0.14 ? 0.25 + (t / 0.14) * 0.75 : t < 0.70 ? 1.0 + Math.sin(((t - 0.14) / 0.56) * Math.PI * 0.5) * 0.36 : 1.36;
-      const rPx = this.height * 0.155 * growth * Math.min(1.22, snap.purplePower || 1);
-      const alpha = t < 0.72 ? 1 : Math.max(0, 1 - Math.pow((t - 0.72) / 0.28, 1.8));
+      const ox = centerPos.x * this.width;
+      const oy = centerPos.y * this.height;
+      const px = purplePos.x * this.width;
+      const py = purplePos.y * this.height;
+      const persp = 1.0 / (1.0 + purpleZ * 2.85);
+      const rPx = this.height * 0.145 * persp * Math.min(1.22, snap.purplePower || 1);
+      const flightAngle = Math.atan2(py - oy, px - ox);
 
-      // Crisp orbital plasma arcs hugging the Hollow Purple sphere
-      ctx.save();
-      ctx.globalCompositeOperation = 'lighter';
-      ctx.globalAlpha = alpha * 0.78;
-      for (let i = 0; i < 3; i++) {
-        ctx.save();
-        ctx.translate(pCx, pCy);
-        ctx.rotate(this.time * (i % 2 === 0 ? 4.4 : -3.8) + i * 1.05);
-        ctx.scale(1, 0.36 + i * 0.14);
-        ctx.strokeStyle = i === 0 ? '#ffffff' : i === 1 ? '#e879f9' : '#a855f7';
-        ctx.shadowColor = '#c084fc';
-        ctx.shadowBlur = 14;
-        ctx.lineWidth = (2.2 - i * 0.4) * scale;
-        ctx.beginPath();
-        ctx.arc(0, 0, rPx * (1.06 + i * 0.16), 0, Math.PI * 1.35);
-        ctx.stroke();
-        ctx.restore();
+      // Spawn perspective-tilted 3D Sonic Boom Rings along the flight tunnel!
+      if (t >= 0.08 && t < 0.66 && t - this.lastWakeRingT >= 0.055) {
+        this.lastWakeRingT = t;
+        this.wakeRings.push({
+          x: px,
+          y: py,
+          r: rPx * 0.85,
+          maxR: rPx * 3.1,
+          speed: (260 + 220 * persp) * scale,
+          tiltAngle: flightAngle + Math.PI * 0.5,
+          squash: 0.42 + purpleZ * 0.18, // Perspective ellipse squash
+          w: Math.max(1.0, 2.8 * persp),
+          life: 0.48,
+          maxLife: 0.48,
+          color: Math.random() > 0.35 ? '#e879f9' : '#ffffff'
+        });
       }
-      ctx.restore();
 
-      // Razor-sharp forked electric-violet lightning crackling off the sphere!
-      if (t < 0.78 && impactPhase === 0) {
-        const bolts = t < 0.5 ? 7 : 3;
-        for (let i = 0; i < bolts; i++) {
-          const ang = Math.random() * Math.PI * 2;
-          const r1 = rPx * (0.72 + Math.random() * 0.26);
-          const r2 = rPx * (1.35 + Math.random() * 1.1);
+      // While flying forward (t < 0.68): orbital rings + crackling lightning back along wake!
+      if (t < 0.68 && impactPhase === 0) {
+        // Spinning orbital rings shrinking with orb perspective
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.globalAlpha = 0.82;
+        for (let i = 0; i < 2; i++) {
+          ctx.save();
+          ctx.translate(px, py);
+          ctx.rotate(this.time * (i === 0 ? 5.6 : -4.8) + i * 1.2);
+          ctx.scale(1, 0.38 + i * 0.16);
+          ctx.strokeStyle = i === 0 ? '#ffffff' : '#e879f9';
+          ctx.shadowColor = '#c084fc';
+          ctx.shadowBlur = 12;
+          ctx.lineWidth = Math.max(0.9, (2.2 - i * 0.5) * persp * scale);
+          ctx.beginPath();
+          ctx.arc(0, 0, rPx * (1.12 + i * 0.18), 0, Math.PI * 1.4);
+          ctx.stroke();
+          ctx.restore();
+        }
+        ctx.restore();
+
+        // Trailing forked lightning whipping back from the speeding orb along its flight path!
+        const trailX = px + (ox - px) * 0.48;
+        const trailY = py + (oy - py) * 0.48;
+        for (let i = 0; i < 3; i++) {
+          const jitter = rPx * 1.45;
           this._drawElectricArc(
             ctx,
-            pCx + Math.cos(ang) * r1,
-            pCy + Math.sin(ang) * r1,
-            pCx + Math.cos(ang + (Math.random() - 0.5) * 0.42) * r2,
-            pCy + Math.sin(ang + (Math.random() - 0.5) * 0.42) * r2,
-            24 * scale,
-            i % 2 === 0 ? '#d946ef' : '#a855f7',
-            1.65,
+            px + (Math.random() - 0.5) * rPx * 0.7,
+            py + (Math.random() - 0.5) * rPx * 0.7,
+            trailX + (Math.random() - 0.5) * jitter,
+            trailY + (Math.random() - 0.5) * jitter,
+            18 * persp * scale,
+            i === 0 ? '#e879f9' : '#a855f7',
+            Math.max(0.9, 1.7 * persp),
             true
           );
         }
 
-        // Ongoing fine embers & sparks radiating from the imaginary mass sphere
+        // Local surface crackling arcs around speeding orb
+        for (let i = 0; i < 3; i++) {
+          const a = Math.random() * Math.PI * 2;
+          this._drawElectricArc(
+            ctx,
+            px + Math.cos(a) * rPx * 0.7,
+            py + Math.sin(a) * rPx * 0.7,
+            px + Math.cos(a) * rPx * 1.85,
+            py + Math.sin(a) * rPx * 1.85,
+            16 * persp * scale,
+            '#d946ef',
+            Math.max(0.85, 1.45 * persp),
+            false
+          );
+        }
+
+        // Wake sparks streaming backward from speeding orb
         for (let k = 0; k < 3; k++) {
-          const ang = Math.random() * Math.PI * 2;
-          const spd = 220 + Math.random() * 480;
+          const spread = (Math.random() - 0.5) * 1.1;
+          const backAng = flightAngle + Math.PI + spread;
+          const spd = (140 + Math.random() * 320) * persp;
           this._pushSpark({
-            x: pCx + Math.cos(ang) * rPx * 0.92,
-            y: pCy + Math.sin(ang) * rPx * 0.92,
-            vx: Math.cos(ang) * spd,
-            vy: Math.sin(ang) * spd,
-            size: 1.0 + Math.random() * 2.0,
-            tail: 0.05,
+            x: px + (Math.random() - 0.5) * rPx * 0.9,
+            y: py + (Math.random() - 0.5) * rPx * 0.9,
+            vx: Math.cos(backAng) * spd,
+            vy: Math.sin(backAng) * spd,
+            size: Math.max(0.8, (1.1 + Math.random() * 1.6) * persp),
+            tail: 0.055,
             color: Math.random() > 0.35 ? '#f0abfc' : '#ffffff',
-            life: 0.38 + Math.random() * 0.45,
+            life: 0.35 + Math.random() * 0.4,
             drag: 0.94
           });
         }
+      } else if (t >= 0.68 && t < 0.92) {
+        // Distant horizon detonation lightning arcs!
+        const detProgress = (t - 0.68) / 0.24;
+        const detR = this.height * (0.08 + detProgress * 0.18);
+        for (let i = 0; i < 4; i++) {
+          const a = Math.random() * Math.PI * 2;
+          this._drawElectricArc(
+            ctx,
+            px, py,
+            px + Math.cos(a) * detR * (0.9 + Math.random() * 0.6),
+            py + Math.sin(a) * detR * (0.9 + Math.random() * 0.6),
+            22 * scale,
+            i % 2 === 0 ? '#e879f9' : '#a855f7',
+            1.4 * (1 - detProgress * 0.5),
+            true
+          );
+        }
       }
 
-      if (t < 0.26 && impactPhase === 0) {
-        this._drawSpeedLines(ctx, pCx, pCy, 1 - t / 0.26, 'rgba(255, 255, 255, 0.24)', 28);
+      if (t < 0.2 && impactPhase === 0) {
+        this._drawSpeedLines(ctx, ox, oy, 1 - t / 0.2, 'rgba(255, 255, 255, 0.26)', 26);
       }
     }
 
+    this._drawWakeRings(ctx, safeDt);
     this._drawRings(ctx, safeDt);
     this._drawDebris(ctx, safeDt);
     this._drawSparks(ctx, safeDt);
@@ -425,10 +548,36 @@ export class HollowPurpleVFX {
     ctx.restore();
   }
 
-  /**
-   * Razor-sharp additive anime electric lightning (pure white core + glowing colored bloom).
-   * Zero heavy cartoon black borders — crisp and luminous like MAPPA compositing!
-   */
+  _drawWakeRings(ctx, dt) {
+    if (this.wakeRings.length === 0) return;
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    for (let i = this.wakeRings.length - 1; i >= 0; i--) {
+      const wr = this.wakeRings[i];
+      wr.life -= dt;
+      wr.r += wr.speed * dt;
+      if (wr.life <= 0 || wr.r >= wr.maxR) {
+        this.wakeRings.splice(i, 1);
+        continue;
+      }
+      const k = wr.life / wr.maxLife;
+      ctx.save();
+      ctx.translate(wr.x, wr.y);
+      ctx.rotate(wr.tiltAngle);
+      ctx.scale(1, wr.squash);
+      ctx.globalAlpha = k * 0.82;
+      ctx.strokeStyle = wr.color;
+      ctx.shadowColor = '#c084fc';
+      ctx.shadowBlur = 12;
+      ctx.lineWidth = Math.max(0.8, wr.w * k);
+      ctx.beginPath();
+      ctx.arc(0, 0, wr.r, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+
   _drawElectricArc(ctx, x1, y1, x2, y2, displace, color, width, allowBranch) {
     const build = (ax, ay, bx, by, disp, depth) => {
       let pts = [{ x: ax, y: ay }, { x: bx, y: by }];
@@ -474,7 +623,6 @@ export class HollowPurpleVFX {
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
 
-    // Outer plasma glow
     ctx.strokeStyle = color;
     ctx.shadowColor = color;
     ctx.shadowBlur = 16;
@@ -483,7 +631,6 @@ export class HollowPurpleVFX {
     trace();
     ctx.stroke();
 
-    // Crisp incandescent white core
     ctx.shadowBlur = 4;
     ctx.strokeStyle = '#ffffff';
     ctx.lineWidth = Math.max(0.75, width * 0.65);
@@ -497,14 +644,14 @@ export class HollowPurpleVFX {
   _drawSpeedLines(ctx, cx, cy, intensity, color, count) {
     if (intensity <= 0.02) return;
     const maxR = Math.max(this.width, this.height) * 0.95;
-    const innerR = Math.min(this.width, this.height) * 0.26;
+    const innerR = Math.min(this.width, this.height) * 0.22;
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
     ctx.strokeStyle = color;
     ctx.globalAlpha = intensity;
     for (let i = 0; i < count; i++) {
       const ang = (i / count) * Math.PI * 2 + Math.sin(this.time * 14 + i * 2.3) * 0.03;
-      const r0 = innerR * (0.9 + (i % 3) * 0.25);
+      const r0 = innerR * (0.85 + (i % 3) * 0.25);
       ctx.lineWidth = i % 4 === 0 ? 1.6 : 0.8;
       ctx.beginPath();
       ctx.moveTo(cx + Math.cos(ang) * r0, cy + Math.sin(ang) * r0);

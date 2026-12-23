@@ -296,29 +296,67 @@ export class CursedAudioEngine {
     roar.start(dropStart);
     roar.stop(dropStart + 1.85);
 
-    // 4. Hollow eerie harmonic chord (ethereal purple resonance)
-    const freqs = [220, 329.6, 466.16, 659.25];
+    // 4. Doppler-shifting fly-away hollow resonance (pitch drops as orb rockets into distance)
+    const freqs = [240, 360, 510, 720];
     freqs.forEach((f, idx) => {
       const osc = ctx.createOscillator();
       const g = ctx.createGain();
       osc.type = idx % 2 === 0 ? 'triangle' : 'sawtooth';
-      osc.frequency.setValueAtTime(f * 1.12, dropStart);
-      osc.frequency.exponentialRampToValueAtTime(f * 0.72, dropStart + 1.5);
+      osc.frequency.setValueAtTime(f * 1.25, dropStart);
+      osc.frequency.exponentialRampToValueAtTime(f * 0.52, dropStart + 1.8);
 
       const lp = ctx.createBiquadFilter();
       lp.type = 'lowpass';
-      lp.frequency.setValueAtTime(1800, dropStart);
-      lp.frequency.exponentialRampToValueAtTime(320, dropStart + 1.5);
+      lp.frequency.setValueAtTime(2400, dropStart);
+      lp.frequency.exponentialRampToValueAtTime(240, dropStart + 1.8);
 
       g.gain.setValueAtTime(0.001, dropStart);
-      g.gain.linearRampToValueAtTime(0.065, dropStart + 0.08);
-      g.gain.exponentialRampToValueAtTime(0.001, dropStart + 1.55);
+      g.gain.linearRampToValueAtTime(0.068, dropStart + 0.06);
+      g.gain.exponentialRampToValueAtTime(0.001, dropStart + 1.85);
 
       osc.connect(lp);
       lp.connect(g);
       g.connect(this.master);
       osc.start(dropStart);
-      osc.stop(dropStart + 1.6);
+      osc.stop(dropStart + 1.9);
     });
+  }
+
+  /**
+   * Delayed distant horizon detonation shock-boom when Hollow Purple hits max depth
+   */
+  playDistantDetonation() {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+
+    const sub = ctx.createOscillator();
+    const subG = ctx.createGain();
+    sub.type = 'sine';
+    sub.frequency.setValueAtTime(92, now);
+    sub.frequency.exponentialRampToValueAtTime(24, now + 0.95);
+    subG.gain.setValueAtTime(0.001, now);
+    subG.gain.linearRampToValueAtTime(0.68, now + 0.025);
+    subG.gain.exponentialRampToValueAtTime(0.001, now + 1.1);
+    sub.connect(subG);
+    subG.connect(this.master);
+    sub.start(now);
+    sub.stop(now + 1.15);
+
+    const rumble = ctx.createBufferSource();
+    rumble.buffer = this.noiseBuffer;
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(1600, now);
+    lp.frequency.exponentialRampToValueAtTime(140, now + 1.05);
+    const rg = ctx.createGain();
+    rg.gain.setValueAtTime(0.001, now);
+    rg.gain.linearRampToValueAtTime(0.32, now + 0.04);
+    rg.gain.exponentialRampToValueAtTime(0.001, now + 1.1);
+    rumble.connect(lp);
+    lp.connect(rg);
+    rg.connect(this.master);
+    rumble.start(now);
+    rumble.stop(now + 1.15);
   }
 }
