@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&family=Noto+Serif+TC:wght@600;700;900&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=8" />
+  <link rel="stylesheet" href="./styles.css?v=10" />
 </head>
 <body>
   <main class="stage" id="stage">
@@ -185,6 +185,30 @@
         <div class="setting-list">
           <label class="setting-row">
             <div>
+              <span class="setting-title">顯示上方招式大字</span>
+              <span class="setting-desc">施放時於上方顯示「蒼／赫／虛式・茈」字幕橫幅</span>
+            </div>
+            <input type="checkbox" id="toggleCutin" checked />
+          </label>
+
+          <label class="setting-row">
+            <div>
+              <span class="setting-title">顯示左上角鏡頭狀態</span>
+              <span class="setting-desc">顯示目前鏡頭模式與 FPS 資訊</span>
+            </div>
+            <input type="checkbox" id="toggleStatusPill" checked />
+          </label>
+
+          <label class="setting-row">
+            <div>
+              <span class="setting-title">顯示下方提示與連招列</span>
+              <span class="setting-desc">顯示底部文字提示與 01～04 手勢進度卡片</span>
+            </div>
+            <input type="checkbox" id="toggleBottomHud" checked />
+          </label>
+
+          <label class="setting-row">
+            <div>
               <span class="setting-title">顯示手部咒力骨架</span>
               <span class="setting-desc">在指尖與關節疊加即時追蹤光線</span>
             </div>
@@ -216,6 +240,6 @@
     </div>
   </main>
 
-  <script type="module" src="./js/app.js?v=9"></script>
+  <script type="module" src="./js/app.js?v=10"></script>
 </body>
 </html>

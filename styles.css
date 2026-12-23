@@ -220,6 +220,21 @@ body {
   display: flex;
   align-items: center;
   gap: 8px;
+  margin-left: auto;
+  transition: opacity 0.25s ease;
+}
+
+.stage.clean-hud .hud-top {
+  background: none;
+}
+
+.stage.clean-hud .hud-actions {
+  opacity: 0.45;
+}
+
+.stage.clean-hud .hud-actions:hover,
+.stage.clean-hud .hud-actions:active {
+  opacity: 1;
 }
 
 .icon-btn {
@@ -666,6 +681,8 @@ body {
 
 .settings-drawer {
   width: min(100%, 460px);
+  max-height: 86dvh;
+  overflow-y: auto;
   border-radius: 22px 22px 0 0;
   background: var(--surface-panel);
   border: 1px solid var(--hairline);

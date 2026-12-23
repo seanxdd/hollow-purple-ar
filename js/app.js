@@ -1,7 +1,9 @@
-import { CursedAudioEngine } from './audio.js?v=9';
-import { classifyHandPose, HollowPurpleStateMachine } from './gesture.js?v=9';
-import { HollowPurpleVFX } from './vfx.js?v=9';
-import { HandTracker, buildSyntheticHand } from './tracker.js?v=9';
+import { CursedAudioEngine } from './audio.js?v=10';
+import { classifyHandPose, HollowPurpleStateMachine } from './gesture.js?v=10';
+import { HollowPurpleVFX } from './vfx.js?v=10';
+import { HandTracker, buildSyntheticHand } from './tracker.js?v=10';
+
+const PREFS_KEY = 'hollow_purple_prefs_v1';
 
 const el = {
   stage: document.getElementById('stage'),
@@ -11,9 +13,11 @@ const el = {
   cutinBanner: document.getElementById('cutinBanner'),
   cutinSub: document.getElementById('cutinSub'),
   cutinTitle: document.getElementById('cutinTitle'),
+  statusPill: document.getElementById('statusPill'),
   statusDot: document.getElementById('statusDot'),
   statusText: document.getElementById('statusText'),
   fpsReadout: document.getElementById('fpsReadout'),
+  hudBottom: document.getElementById('hudBottom'),
   nextHint: document.getElementById('nextHint'),
   btnAutoCombo: document.getElementById('btnAutoCombo'),
   btnLensZoom: document.getElementById('btnLensZoom'),
@@ -30,6 +34,9 @@ const el = {
   errorBanner: document.getElementById('errorBanner'),
   settingsBackdrop: document.getElementById('settingsBackdrop'),
   btnCloseSettings: document.getElementById('btnCloseSettings'),
+  toggleCutin: document.getElementById('toggleCutin'),
+  toggleStatusPill: document.getElementById('toggleStatusPill'),
+  toggleBottomHud: document.getElementById('toggleBottomHud'),
   toggleSkeleton: document.getElementById('toggleSkeleton'),
   toggleEasyMode: document.getElementById('toggleEasyMode'),
   rangeSensitivity: document.getElementById('rangeSensitivity'),
@@ -45,6 +52,30 @@ const el = {
   fillConverge: document.getElementById('fillConverge'),
   fillPurple: document.getElementById('fillPurple')
 };
+
+const prefs = {
+  showCutin: true,
+  showStatusPill: true,
+  showBottomHud: true,
+  showSkeleton: true,
+  easyMode: false,
+  sensitivity: 1.0
+};
+
+function loadPrefs() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(PREFS_KEY) || 'null');
+    if (saved && typeof saved === 'object') {
+      Object.assign(prefs, saved);
+    }
+  } catch (_) {}
+}
+
+function savePrefs() {
+  try {
+    localStorage.setItem(PREFS_KEY, JSON.stringify(prefs));
+  } catch (_) {}
+}
 
 const audio = new CursedAudioEngine();
 const vfx = new HollowPurpleVFX(el.glCanvas, el.canvas);
@@ -90,7 +121,33 @@ const fsm = new HollowPurpleStateMachine({
   }
 });
 
+function applyDisplayPrefs() {
+  el.toggleCutin.checked = Boolean(prefs.showCutin);
+  el.toggleStatusPill.checked = Boolean(prefs.showStatusPill);
+  el.toggleBottomHud.checked = Boolean(prefs.showBottomHud);
+  el.toggleSkeleton.checked = Boolean(prefs.showSkeleton);
+  el.toggleEasyMode.checked = Boolean(prefs.easyMode);
+  el.rangeSensitivity.value = String(prefs.sensitivity);
+  el.sensitivityVal.textContent = `${Number(prefs.sensitivity).toFixed(1)}x`;
+
+  el.statusPill.classList.toggle('hidden', !prefs.showStatusPill);
+  el.hudBottom.classList.toggle('hidden', !prefs.showBottomHud);
+  if (!prefs.showCutin) {
+    if (cutinTimeout) clearTimeout(cutinTimeout);
+    el.cutinBanner.classList.remove('visible');
+  }
+  el.stage.classList.toggle('clean-hud', !prefs.showStatusPill && !prefs.showBottomHud);
+
+  vfx.setShowSkeleton(prefs.showSkeleton);
+  fsm.setEasyMode(prefs.easyMode);
+  fsm.setSensitivity(prefs.sensitivity);
+}
+
+loadPrefs();
+applyDisplayPrefs();
+
 function showCutin(sub, title, themeClass, durationMs) {
+  if (!prefs.showCutin) return;
   if (cutinTimeout) clearTimeout(cutinTimeout);
   el.cutinSub.textContent = sub;
   el.cutinTitle.textContent = title;
@@ -272,18 +329,40 @@ el.settingsBackdrop.addEventListener('click', (e) => {
   }
 });
 
+el.toggleCutin.addEventListener('change', () => {
+  prefs.showCutin = el.toggleCutin.checked;
+  applyDisplayPrefs();
+  savePrefs();
+});
+
+el.toggleStatusPill.addEventListener('change', () => {
+  prefs.showStatusPill = el.toggleStatusPill.checked;
+  applyDisplayPrefs();
+  savePrefs();
+});
+
+el.toggleBottomHud.addEventListener('change', () => {
+  prefs.showBottomHud = el.toggleBottomHud.checked;
+  applyDisplayPrefs();
+  savePrefs();
+});
+
 el.toggleSkeleton.addEventListener('change', () => {
-  vfx.setShowSkeleton(el.toggleSkeleton.checked);
+  prefs.showSkeleton = el.toggleSkeleton.checked;
+  applyDisplayPrefs();
+  savePrefs();
 });
 
 el.toggleEasyMode.addEventListener('change', () => {
-  fsm.setEasyMode(el.toggleEasyMode.checked);
+  prefs.easyMode = el.toggleEasyMode.checked;
+  applyDisplayPrefs();
+  savePrefs();
 });
 
 el.rangeSensitivity.addEventListener('input', () => {
-  const val = parseFloat(el.rangeSensitivity.value);
-  el.sensitivityVal.textContent = `${val.toFixed(1)}x`;
-  fsm.setSensitivity(val);
+  prefs.sensitivity = parseFloat(el.rangeSensitivity.value);
+  applyDisplayPrefs();
+  savePrefs();
 });
 
 el.btnSwitchMode.addEventListener('click', () => {

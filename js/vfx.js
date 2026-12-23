@@ -7,7 +7,7 @@
  *   and subtle dark rubble specks.
  */
 
-import { AnimeShaderRenderer } from './shader.js?v=9';
+import { AnimeShaderRenderer } from './shader.js?v=10';
 
 const HAND_CONNECTIONS = [
   [0, 1], [1, 2], [2, 3], [3, 4],
