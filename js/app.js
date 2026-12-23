@@ -1,7 +1,7 @@
-import { CursedAudioEngine } from './audio.js?v=7';
-import { classifyHandPose, HollowPurpleStateMachine } from './gesture.js?v=7';
-import { HollowPurpleVFX } from './vfx.js?v=7';
-import { HandTracker, buildSyntheticHand } from './tracker.js?v=7';
+import { CursedAudioEngine } from './audio.js?v=8';
+import { classifyHandPose, HollowPurpleStateMachine } from './gesture.js?v=8';
+import { HollowPurpleVFX } from './vfx.js?v=8';
+import { HandTracker, buildSyntheticHand } from './tracker.js?v=8';
 
 const el = {
   stage: document.getElementById('stage'),
@@ -16,6 +16,7 @@ const el = {
   fpsReadout: document.getElementById('fpsReadout'),
   nextHint: document.getElementById('nextHint'),
   btnAutoCombo: document.getElementById('btnAutoCombo'),
+  btnLensZoom: document.getElementById('btnLensZoom'),
   btnFlipCamera: document.getElementById('btnFlipCamera'),
   btnMute: document.getElementById('btnMute'),
   iconSoundOn: document.getElementById('iconSoundOn'),
@@ -140,6 +141,22 @@ function runAutoComboDemo() {
   );
 }
 
+function syncCameraUI(camInfo) {
+  el.video.classList.toggle('mirrored', Boolean(camInfo.mirrored));
+  const isRear = camInfo.facingMode === 'environment';
+  const showLensToggle = isRear && Boolean(camInfo.supportsUltraWide);
+  el.btnLensZoom.classList.toggle('hidden', !showLensToggle);
+  if (showLensToggle) {
+    const isUltra = camInfo.lensMode === 'ultrawide';
+    el.btnLensZoom.textContent = isUltra ? '0.5x' : '1x';
+    el.btnLensZoom.classList.toggle('ultrawide', isUltra);
+  }
+  const label = isRear
+    ? (camInfo.lensMode === 'ultrawide' ? '超廣角・追蹤中' : '後鏡頭・追蹤中')
+    : '前鏡頭・追蹤中';
+  setStatus(label, 'active');
+}
+
 async function enterCameraMode() {
   audio.ensureContext();
   audio.warmup(1000);
@@ -150,7 +167,6 @@ async function enterCameraMode() {
 
   try {
     const camInfo = await tracker.startCamera();
-    el.video.classList.toggle('mirrored', camInfo.mirrored);
     await tracker.initModel();
 
     mode = 'CAMERA';
@@ -159,7 +175,7 @@ async function enterCameraMode() {
     el.btnAutoCombo.classList.add('hidden');
     el.btnFlipCamera.classList.remove('hidden');
     el.btnSwitchMode.textContent = '切換至免相機模擬模式';
-    setStatus(camInfo.facingMode === 'environment' ? '後鏡頭・追蹤中' : '前鏡頭・追蹤中', 'active');
+    syncCameraUI(camInfo);
 
     el.startOverlay.classList.add('fade-out');
     setTimeout(() => el.startOverlay.classList.add('hidden'), 340);
@@ -188,6 +204,7 @@ function enterSimMode() {
   el.stage.classList.add('sim-mode');
   el.btnAutoCombo.classList.remove('hidden');
   el.btnFlipCamera.classList.add('hidden');
+  el.btnLensZoom.classList.add('hidden');
   el.btnSwitchMode.textContent = '切換至實景相機模式';
   setStatus('模擬練習模式', 'sim');
 
@@ -209,13 +226,24 @@ el.btnStartCamera.addEventListener('click', enterCameraMode);
 el.btnStartSim.addEventListener('click', enterSimMode);
 el.btnAutoCombo.addEventListener('click', runAutoComboDemo);
 
+el.btnLensZoom.addEventListener('click', async () => {
+  if (mode !== 'CAMERA') return;
+  try {
+    setStatus('正在切換廣角焦段...', '');
+    const camInfo = await tracker.toggleRearLens();
+    if (camInfo) syncCameraUI(camInfo);
+  } catch (err) {
+    console.warn('Lens toggle failed:', err);
+    setStatus('後鏡頭・追蹤中', 'active');
+  }
+});
+
 el.btnFlipCamera.addEventListener('click', async () => {
   if (mode !== 'CAMERA') return;
   try {
     setStatus('正在切換鏡頭...', '');
     const camInfo = await tracker.flipCamera();
-    el.video.classList.toggle('mirrored', camInfo.mirrored);
-    setStatus(camInfo.facingMode === 'environment' ? '後鏡頭・追蹤中' : '前鏡頭・追蹤中', 'active');
+    syncCameraUI(camInfo);
   } catch (err) {
     console.warn('Flip camera failed:', err);
     setStatus('無法切換鏡頭', '');

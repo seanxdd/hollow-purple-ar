@@ -1,11 +1,22 @@
 /**
- * MediaPipe HandLandmarker wrapper + Mobile Camera Manager + Synthetic Hand Simulator.
- * Runs 100% on-device via WebAssembly / WebGL with automatic GPU -> CPU fallback.
+ * MediaPipe HandLandmarker wrapper + Multi-Lens Mobile Camera Manager + Synthetic Hand Simulator.
+ *
+ * Key mobile camera features:
+ * - Explicitly avoids iPhone/Android Telephoto lenses so single-hand framing is effortless
+ * - Uses full-sensor 4:3 HD framing (avoids 9:16 portrait crop zoom)
+ * - Supports 1x Wide & 0.5x Ultra-Wide lens switching via enumerateDevices() and hardware zoom API
+ * - Runs MediaPipe 100% on-device via WebAssembly / WebGL with automatic GPU -> CPU fallback
  */
 
 const MEDIAPIPE_ESM_URL = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/+esm';
 const MEDIAPIPE_WASM_URL = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm';
 const HAND_MODEL_URL = 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task';
+
+const RE_TELEPHOTO = /telephoto|tele\b|望遠|長焦|长焦/i;
+const RE_ULTRAWIDE = /ultra\s*-?\s*wide|超廣角|超广角/i;
+const RE_FRONT = /front|facetime|truedepth|前置|前鏡頭|前镜头|自拍/i;
+const RE_TRIPLE_OR_DUAL = /triple|dual|三鏡頭|雙鏡頭|三摄|双摄/i;
+const RE_WIDE = /wide|back camera|廣角|广角|後置相機|后置相机/i;
 
 export class HandTracker {
   constructor(videoEl, onStatus = () => {}) {
@@ -15,6 +26,9 @@ export class HandTracker {
     this.stream = null;
     this.facingMode = this._isMobile() ? 'environment' : 'user';
     this.mirrored = this.facingMode === 'user';
+    this.lensMode = 'wide'; // 'wide' (1x) | 'ultrawide' (0.5x)
+    this.rearLenses = { wide: null, ultrawide: null };
+    this.supportsUltraWide = false;
     this.lastVideoTime = -1;
     this.ready = false;
     this.cameraActive = false;
@@ -58,54 +72,57 @@ export class HandTracker {
     return true;
   }
 
-  async startCamera(facingMode = this.facingMode) {
-    this.stopCamera();
-    this.facingMode = facingMode;
-    this.mirrored = facingMode === 'user';
-
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-      throw new Error('此瀏覽器不支援相機存取（請確認使用 HTTPS 網址並授權相機）。');
-    }
-
-    // Request native HD matching current screen orientation (never set restrictive max height that breaks iOS portrait!)
-    const isPortrait = window.innerHeight >= window.innerWidth;
-    const primaryConstraints = {
-      audio: false,
-      video: {
-        facingMode: { ideal: facingMode },
-        width: { ideal: isPortrait ? 1080 : 1280 },
-        height: { ideal: isPortrait ? 1920 : 720 },
-        frameRate: { ideal: 30, max: 60 }
-      }
-    };
-
+  async _discoverRearLenses() {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) return;
     try {
-      this.stream = await navigator.mediaDevices.getUserMedia(primaryConstraints);
-    } catch (err) {
-      // Clean fallback preserving facingMode without resolution lock
-      try {
-        this.stream = await navigator.mediaDevices.getUserMedia({
-          audio: false,
-          video: { facingMode: { ideal: facingMode } }
-        });
-      } catch (_) {
-        this.stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: true });
+      const devices = await navigator.mediaDevices.enumerateDevices();
+      const cams = devices.filter((d) => d.kind === 'videoinput');
+      const rear = cams.filter((d) => d.label && !RE_FRONT.test(d.label));
+
+      let ultrawide = rear.find((d) => RE_ULTRAWIDE.test(d.label)) || null;
+      // Prefer dedicated main wide camera (non-telephoto, non-ultrawide), falling back to non-telephoto rear camera
+      let wide =
+        rear.find((d) => RE_WIDE.test(d.label) && !RE_ULTRAWIDE.test(d.label) && !RE_TELEPHOTO.test(d.label) && !RE_TRIPLE_OR_DUAL.test(d.label)) ||
+        rear.find((d) => !RE_TELEPHOTO.test(d.label) && !RE_ULTRAWIDE.test(d.label) && !RE_TRIPLE_OR_DUAL.test(d.label)) ||
+        rear.find((d) => !RE_TELEPHOTO.test(d.label) && !RE_ULTRAWIDE.test(d.label)) ||
+        null;
+
+      this.rearLenses = { wide, ultrawide };
+    } catch (_) {}
+  }
+
+  async _openStream(videoConstraints) {
+    return navigator.mediaDevices.getUserMedia({
+      audio: false,
+      video: videoConstraints
+    });
+  }
+
+  async _applyLensZoom(track, mode) {
+    if (!track || typeof track.getCapabilities !== 'function') return false;
+    try {
+      const caps = track.getCapabilities();
+      if (caps && caps.zoom && typeof caps.zoom.min === 'number') {
+        const minZ = caps.zoom.min;
+        const maxZ = caps.zoom.max || 1;
+        const targetZ = mode === 'ultrawide'
+          ? minZ
+          : Math.max(minZ, Math.min(maxZ, 1.0));
+        await track.applyConstraints({ advanced: [{ zoom: targetZ }] });
+        return minZ < 0.95;
       }
-    }
+    } catch (_) {}
+    return false;
+  }
 
-    const track = this.stream.getVideoTracks()[0];
-    const settings = track && track.getSettings ? track.getSettings() : {};
-    if (settings.facingMode) {
-      this.facingMode = settings.facingMode;
-      this.mirrored = this.facingMode === 'user';
-    }
-
-    this.video.srcObject = this.stream;
+  async _bindVideo(stream) {
+    this.stopCamera();
+    this.stream = stream;
+    this.video.srcObject = stream;
     this.video.setAttribute('playsinline', 'true');
     this.video.muted = true;
     await this.video.play();
 
-    // Wait briefly until iOS Safari populates real videoWidth / videoHeight
     if (this.video.videoWidth === 0 || this.video.videoHeight === 0) {
       await new Promise((resolve) => {
         const done = () => {
@@ -118,15 +135,140 @@ export class HandTracker {
         setTimeout(done, 800);
       });
     }
+  }
+
+  async startCamera(facingMode = this.facingMode, lensMode = this.lensMode) {
+    this.stopCamera();
+    this.facingMode = facingMode;
+    this.lensMode = lensMode;
+    this.mirrored = facingMode === 'user';
+
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      throw new Error('此瀏覽器不支援相機存取（請確認使用 HTTPS 網址並授權相機）。');
+    }
+
+    // Use native 4:3 full-sensor framing (1280x960) — widest FOV with crisp HD and no 9:16 crop zoom!
+    const baseVideo = {
+      width: { ideal: 1280 },
+      height: { ideal: 960 },
+      frameRate: { ideal: 30, max: 60 }
+    };
+
+    let stream = null;
+    const requestedDevice = facingMode === 'environment'
+      ? (lensMode === 'ultrawide' ? this.rearLenses.ultrawide : this.rearLenses.wide)
+      : null;
+
+    if (requestedDevice && requestedDevice.deviceId) {
+      try {
+        stream = await this._openStream({
+          ...baseVideo,
+          deviceId: { exact: requestedDevice.deviceId }
+        });
+      } catch (_) {}
+    }
+
+    if (!stream) {
+      try {
+        stream = await this._openStream({
+          ...baseVideo,
+          facingMode: { exact: facingMode }
+        });
+      } catch (_) {
+        try {
+          stream = await this._openStream({
+            ...baseVideo,
+            facingMode: { ideal: facingMode }
+          });
+        } catch (__) {
+          stream = await this._openStream({ facingMode: { ideal: facingMode } });
+        }
+      }
+    }
+
+    // Now that camera permission is granted, inspect all rear lenses to ensure we NEVER stay on Telephoto!
+    if (facingMode === 'environment') {
+      await this._discoverRearLenses();
+      const activeTrack = stream.getVideoTracks()[0];
+      const activeLabel = (activeTrack && activeTrack.label) || '';
+      const desired = lensMode === 'ultrawide'
+        ? (this.rearLenses.ultrawide || this.rearLenses.wide)
+        : (this.rearLenses.wide || this.rearLenses.ultrawide);
+
+      const isTelephoto = RE_TELEPHOTO.test(activeLabel);
+      const wrongLens =
+        (lensMode === 'ultrawide' && this.rearLenses.ultrawide && !RE_ULTRAWIDE.test(activeLabel)) ||
+        (lensMode === 'wide' && (isTelephoto || (this.rearLenses.wide && RE_ULTRAWIDE.test(activeLabel))));
+
+      if (desired && desired.deviceId && (isTelephoto || wrongLens)) {
+        try {
+          for (const t of stream.getTracks()) t.stop();
+          stream = await this._openStream({
+            ...baseVideo,
+            deviceId: { exact: desired.deviceId }
+          });
+        } catch (_) {
+          // Reopen fallback if exact device switch failed
+          stream = await this._openStream({
+            ...baseVideo,
+            facingMode: { ideal: 'environment' }
+          });
+        }
+      }
+    }
+
+    await this._bindVideo(stream);
+
+    const track = this.stream.getVideoTracks()[0];
+    const settings = track && track.getSettings ? track.getSettings() : {};
+    if (settings.facingMode) {
+      this.facingMode = settings.facingMode;
+      this.mirrored = this.facingMode === 'user';
+    }
+
+    // Check / apply hardware zoom (also detects 0.5x capability on Back Triple Camera)
+    const hasWideZoomCap = this.facingMode === 'environment'
+      ? await this._applyLensZoom(track, this.lensMode)
+      : false;
+
+    this.supportsUltraWide = Boolean(
+      this.facingMode === 'environment' && (this.rearLenses.ultrawide || hasWideZoomCap)
+    );
 
     this.cameraActive = true;
     this.lastVideoTime = -1;
-    return { facingMode: this.facingMode, mirrored: this.mirrored };
+    return {
+      facingMode: this.facingMode,
+      mirrored: this.mirrored,
+      lensMode: this.lensMode,
+      supportsUltraWide: this.supportsUltraWide
+    };
+  }
+
+  async toggleRearLens() {
+    if (this.facingMode !== 'environment') return null;
+    const nextLens = this.lensMode === 'wide' ? 'ultrawide' : 'wide';
+    // Fast path: if current track supports hardware zoom < 1.0 and no distinct ultrawide deviceId, just zoom smoothly
+    const track = this.stream && this.stream.getVideoTracks()[0];
+    const hasDistinctDevices = Boolean(this.rearLenses.wide && this.rearLenses.ultrawide);
+    if (!hasDistinctDevices && track) {
+      const zoomed = await this._applyLensZoom(track, nextLens);
+      if (zoomed) {
+        this.lensMode = nextLens;
+        return {
+          facingMode: this.facingMode,
+          mirrored: this.mirrored,
+          lensMode: this.lensMode,
+          supportsUltraWide: this.supportsUltraWide
+        };
+      }
+    }
+    return this.startCamera('environment', nextLens);
   }
 
   async flipCamera() {
     const next = this.facingMode === 'environment' ? 'user' : 'environment';
-    return this.startCamera(next);
+    return this.startCamera(next, 'wide');
   }
 
   stopCamera() {
@@ -169,11 +311,9 @@ export class HandTracker {
     let offsetY = 0;
 
     if (videoRatio > viewRatio) {
-      // Video is wider -> cropped horizontally
       scaleX = videoRatio / viewRatio;
       offsetX = (scaleX - 1) / 2;
     } else {
-      // Video is taller -> cropped vertically
       scaleY = viewRatio / videoRatio;
       offsetY = (scaleY - 1) / 2;
     }
@@ -199,7 +339,6 @@ export function buildSyntheticHand(cx, cy, pose = 'POINT_BLUE', scale = 0.22, as
   const mk = (dx, dy) => ({ x: cx + dx * sxScale, y: cy + dy * syScale, z: 0 });
   const wrist = mk(0, 0.42);
 
-  // Helper to build a 4-joint finger chain (mcp, pip, dip, tip)
   const finger = (baseX, baseY, spreadX, extended) => {
     const mcp = mk(baseX, baseY);
     if (extended) {
@@ -210,7 +349,6 @@ export function buildSyntheticHand(cx, cy, pose = 'POINT_BLUE', scale = 0.22, as
         mk(baseX + spreadX * 0.82, baseY - 0.56)
       ];
     }
-    // Curled inward toward palm
     return [
       mcp,
       mk(baseX + spreadX * 0.1, baseY - 0.10),
@@ -224,7 +362,6 @@ export function buildSyntheticHand(cx, cy, pose = 'POINT_BLUE', scale = 0.22, as
   const red = pose === 'TWO_RED';
   const pinch = pose === 'PINCH';
 
-  // Thumb
   let thumb;
   if (open) {
     thumb = [mk(-0.18, 0.36), mk(-0.34, 0.2), mk(-0.48, 0.04), mk(-0.58, -0.12)];
