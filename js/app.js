@@ -1,11 +1,12 @@
-import { CursedAudioEngine } from './audio.js';
-import { classifyHandPose, HollowPurpleStateMachine } from './gesture.js';
-import { HollowPurpleVFX } from './vfx.js';
-import { HandTracker, buildSyntheticHand } from './tracker.js';
+import { CursedAudioEngine } from './audio.js?v=4';
+import { classifyHandPose, HollowPurpleStateMachine } from './gesture.js?v=4';
+import { HollowPurpleVFX } from './vfx.js?v=4';
+import { HandTracker, buildSyntheticHand } from './tracker.js?v=4';
 
 const el = {
   stage: document.getElementById('stage'),
   video: document.getElementById('cameraVideo'),
+  glCanvas: document.getElementById('glCanvas'),
   canvas: document.getElementById('vfxCanvas'),
   cutinBanner: document.getElementById('cutinBanner'),
   cutinSub: document.getElementById('cutinSub'),
@@ -45,7 +46,7 @@ const el = {
 };
 
 const audio = new CursedAudioEngine();
-const vfx = new HollowPurpleVFX(el.canvas);
+const vfx = new HollowPurpleVFX(el.glCanvas, el.canvas);
 const tracker = new HandTracker(el.video, (msg) => {
   el.loadingMessage.textContent = msg;
 });
@@ -424,7 +425,15 @@ function tick(now) {
 
   const snap = fsm.update(dt, detection);
   audio.updateLoopState(snap.state, snap.convergeCharge);
-  vfx.render(dt, snap, latestLandmarks);
+  const cameraLive = mode === 'CAMERA' && tracker.cameraActive;
+  if (!vfx.glRenderer.ready && cameraLive) {
+    el.video.style.opacity = '1';
+  }
+  vfx.render(dt, snap, latestLandmarks, {
+    video: el.video,
+    cameraActive: cameraLive,
+    mirrored: tracker.mirrored
+  });
   updateHUD(snap);
 }
 

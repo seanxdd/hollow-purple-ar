@@ -1,0 +1,511 @@
+/**
+ * Cinema-Grade WebGL Anime Shader Engine for Jujutsu Kaisen — Hollow Purple (虛式「茈」).
+ *
+ * Tuned directly to MAPPA's anime visual language (Ep. 20 vs Hanami / S2 Ep. 4 vs Toji):
+ * - High-contrast dark cinematic grading on live camera feed so energy orbs blaze with HDR pop
+ * - Crisp, well-defined spherical singularities with tight exponential falloff (no washed-out fog!)
+ * - Real gravitational lensing & RGB chromatic aberration around the event horizon
+ * - 3-octave domain-warped turbulent plasma veins inside the orb + sharp horizontal anamorphic lens flare
+ * - Clean 3-frame anime impact flash on launch, optimized for 60 FPS on mobile GPUs
+ */
+
+const VERT_SRC = `
+attribute vec2 a_pos;
+varying vec2 v_uv;
+void main() {
+  v_uv = a_pos * 0.5 + 0.5;
+  gl_Position = vec4(a_pos, 0.0, 1.0);
+}
+`;
+
+const FRAG_SRC = `
+precision highp float;
+
+varying vec2 v_uv;
+
+uniform sampler2D u_video;
+uniform float u_hasVideo;
+uniform float u_mirrored;
+uniform vec2 u_videoScale;
+uniform vec2 u_res;
+uniform float u_time;
+
+uniform vec2 u_bluePos;
+uniform float u_blueStr;
+uniform vec2 u_redPos;
+uniform float u_redStr;
+uniform vec2 u_centerPos;
+uniform float u_converge;
+uniform float u_purpleT;
+uniform float u_purplePower;
+uniform float u_impactPhase;
+uniform vec2 u_shake;
+
+float hash21(vec2 p) {
+  p = fract(p * vec2(123.34, 456.21));
+  p += dot(p, p + 45.32);
+  return fract(p.x * p.y);
+}
+
+float noise(vec2 p) {
+  vec2 i = floor(p);
+  vec2 f = fract(p);
+  vec2 u = f * f * (3.0 - 2.0 * f);
+  return mix(
+    mix(hash21(i), hash21(i + vec2(1.0, 0.0)), u.x),
+    mix(hash21(i + vec2(0.0, 1.0)), hash21(i + vec2(1.0, 1.0)), u.x),
+    u.y
+  );
+}
+
+// Fast 3-octave FBM (silky smooth 60 FPS on mobile GPUs)
+float fbm(vec2 p) {
+  float v = 0.0;
+  float a = 0.55;
+  mat2 rot = mat2(0.80, 0.60, -0.60, 0.80);
+  for (int i = 0; i < 3; i++) {
+    v += a * noise(p);
+    p = rot * p * 2.1 + vec2(13.7, 29.3);
+    a *= 0.48;
+  }
+  return v;
+}
+
+vec3 sampleScene(vec2 uv) {
+  if (u_hasVideo > 0.5) {
+    vec2 vuv = (uv - 0.5) / u_videoScale + 0.5;
+    if (u_mirrored > 0.5) vuv.x = 1.0 - vuv.x;
+    vuv = clamp(vuv, 0.002, 0.998);
+    return texture2D(u_video, vuv).rgb;
+  }
+
+  // Deep moody Shibuya night skyline backdrop for Simulator Mode
+  vec3 col = mix(vec3(0.014, 0.018, 0.036), vec3(0.035, 0.044, 0.082), smoothstep(0.0, 0.66, uv.y));
+  col = mix(col, vec3(0.012, 0.014, 0.025), smoothstep(0.66, 1.0, uv.y));
+
+  // Subtle moonlight mist
+  float cloud = fbm(vec2(uv.x * 3.2 + u_time * 0.03, uv.y * 4.5));
+  col += vec3(0.025, 0.036, 0.068) * smoothstep(0.45, 0.85, cloud) * (1.0 - smoothstep(0.6, 0.9, uv.y));
+
+  // Distant Shibuya skyline silhouettes + tiny bokeh window lights (shows lensing distortion!)
+  float colIdx = floor(uv.x * 18.0);
+  float bTop = 0.62 + hash21(vec2(colIdx, 2.1)) * 0.16;
+  if (uv.y > bTop) {
+    col *= 0.32;
+    vec2 wCell = floor(vec2(uv.x * 72.0, uv.y * 96.0));
+    vec2 wF = fract(vec2(uv.x * 72.0, uv.y * 96.0)) - 0.5;
+    float lit = step(0.84, hash21(wCell)) * smoothstep(0.32, 0.1, max(abs(wF.x), abs(wF.y)));
+    vec3 wTint = mix(vec3(0.45, 0.72, 1.0), vec3(1.0, 0.76, 0.45), hash21(wCell + 4.9));
+    col += wTint * lit * 0.36;
+  }
+
+  return col;
+}
+
+// Razor-sharp cinema anamorphic horizontal lens flare
+float anamorphicStreak(vec2 d, float lenX, float sharpY) {
+  float h = exp(-abs(d.y) * sharpY) * exp(-abs(d.x) / max(lenX, 0.001));
+  float v = exp(-abs(d.x) * (sharpY * 1.4)) * exp(-abs(d.y) / max(lenX * 0.25, 0.001)) * 0.35;
+  return h + v;
+}
+
+void main() {
+  vec2 uv = vec2(v_uv.x, 1.0 - v_uv.y) + u_shake;
+  float aspect = u_res.x / max(u_res.y, 1.0);
+  vec2 av = vec2(aspect, 1.0);
+
+  vec2 warpUV = uv;
+  float caAmt = 0.0;
+
+  // --- 1. GRAVITATIONAL LENSING & SHOCKWAVE REFRACTION ---
+  if (u_blueStr > 0.01 && u_purpleT <= 0.001) {
+    vec2 d = (uv - u_bluePos) * av;
+    float r = length(d);
+    float pull = smoothstep(0.32, 0.0, r) * u_blueStr;
+    if (pull > 0.001) {
+      float sw = pull * pull * 1.05;
+      vec2 rd = mat2(cos(sw), -sin(sw), sin(sw), cos(sw)) * d;
+      warpUV += ((rd * (1.0 + pull * pull * 0.42) - d) / av) * 0.45;
+      caAmt += pull * 0.007;
+    }
+  }
+
+  if (u_redStr > 0.01 && u_purpleT <= 0.001) {
+    vec2 d = (uv - u_redPos) * av;
+    float r = length(d);
+    float wp = fract(u_time * 1.9);
+    float ring = exp(-abs(r - wp * 0.38) * 44.0) * (1.0 - wp) * u_redStr;
+    float push = smoothstep(0.22, 0.0, r) * u_redStr;
+    warpUV -= (d / max(r, 0.001) / av) * (ring * 0.025 + push * push * 0.032);
+    caAmt += ring * 0.01 + push * 0.005;
+  }
+
+  if (u_converge > 0.01 && u_purpleT <= 0.001) {
+    vec2 d = (uv - u_centerPos) * av;
+    float r = length(d);
+    float pull = smoothstep(0.42, 0.0, r) * u_converge;
+    warpUV -= (d / max(r, 0.001) / av) * (pull * pull * 0.038);
+    caAmt += pull * 0.012;
+  }
+
+  // Hollow Purple geometry & lensing
+  vec2 pCenter = u_centerPos;
+  float pRad = 0.0;
+  float pAlpha = 0.0;
+  if (u_purpleT > 0.001) {
+    float t = u_purpleT;
+    pCenter = mix(u_centerPos, vec2(0.5, 0.47), min(1.0, t * 1.6));
+
+    // Controlled, commanding anime sphere radius (0.14 -> 0.25 of screen height, NEVER washes out screen!)
+    float growth = t < 0.14
+      ? mix(0.25, 1.0, t / 0.14)
+      : (t < 0.70
+          ? 1.0 + sin(((t - 0.14) / 0.56) * 1.5708) * 0.36
+          : 1.36 + ((t - 0.70) / 0.30) * 0.22);
+    pAlpha = t < 0.72 ? 1.0 : max(0.0, 1.0 - pow((t - 0.72) / 0.28, 1.8));
+    pRad = 0.155 * growth * min(1.22, u_purplePower);
+
+    vec2 d = (uv - pCenter) * av;
+    float r = length(d);
+    vec2 dir = d / max(r, 0.001);
+
+    // Gravitational lensing halo strictly hugging the event horizon (bending camera behind the orb!)
+    float lens = smoothstep(pRad * 2.6, pRad * 0.8, r) * smoothstep(pRad * 0.3, pRad * 0.95, r) * pAlpha;
+    float sw = lens * 0.65;
+    vec2 rd = mat2(cos(sw), -sin(sw), sin(sw), cos(sw)) * d;
+    warpUV += ((rd - d) / av) * 0.55 - (dir / av) * lens * 0.04;
+
+    // Fast expanding supersonic refractive shockwave ring
+    float shockR = pRad * 0.6 + t * 1.35;
+    float shockBand = exp(-abs(r - shockR) * 38.0) * (1.0 - t);
+    warpUV -= (dir / av) * shockBand * 0.048;
+
+    caAmt += lens * 0.018 + shockBand * 0.025;
+  }
+
+  // --- 2. SAMPLE SCENE WITH RGB CHROMATIC ABERRATION ---
+  vec2 caDir = normalize(uv - u_centerPos + vec2(0.0001)) * caAmt;
+  vec3 scene = caAmt > 0.0008
+    ? vec3(sampleScene(warpUV + caDir).r, sampleScene(warpUV).g, sampleScene(warpUV - caDir).b)
+    : sampleScene(warpUV);
+
+  // --- 3. HIGH-CONTRAST ANIME CINEMA GRADING ---
+  // Darken surroundings dramatically during techniques so glowing spheres pop like HDR anime!
+  float energy = max(max(u_blueStr * 0.48, u_redStr * 0.48), max(u_converge * 0.78, pAlpha * 0.85));
+  float luma = dot(scene, vec3(0.299, 0.587, 0.114));
+  vec3 col = mix(scene, vec3(luma) * vec3(0.58, 0.64, 0.88), energy * 0.46);
+  col *= (1.0 - energy * 0.52);
+
+  float vig = smoothstep(0.28, 1.05, length((uv - 0.5) * av));
+  col *= mix(1.0, 1.0 - vig * 0.68, 0.35 + energy * 0.65);
+
+  // --- 4. ANIME TECHNIQUE SINGULARITIES ---
+
+  // === A. 術式順轉「蒼」 (Lapse: Blue) — Electric Cobalt Gravitational Vortex ===
+  if (u_blueStr > 0.01 && u_purpleT <= 0.001) {
+    vec2 d = (uv - u_bluePos) * av;
+    float r = length(d);
+    float ang = atan(d.y, d.x);
+    float rad = 0.056 * (0.55 + 0.45 * u_blueStr);
+
+    // Swirling inward logarithmic spiral plasma
+    float swirlN = fbm(vec2(ang * 3.0 + log(r + 0.018) * 4.5 + u_time * 4.2, r * 14.0 + u_time * 5.8));
+    float innerMask = smoothstep(rad * 1.15, rad * 0.15, r);
+    float sphereBody = smoothstep(rad * (1.05 + (swirlN - 0.5) * 0.28), rad * 0.72, r);
+
+    // Subtle dark vacuum halo just outside rim
+    float vacRim = smoothstep(rad * 1.75, rad * 0.95, r) * (1.0 - sphereBody);
+    col *= mix(1.0, 0.35, vacRim * 0.7 * u_blueStr);
+
+    // Crisp Fresnel event-horizon ring + blazing core + tight cobalt bloom
+    float fresnel = exp(-abs(r - rad * (0.94 + (swirlN - 0.5) * 0.14)) * 78.0) * (0.65 + 0.7 * swirlN);
+    float core = exp(-pow(r / (rad * 0.52), 2.2));
+    float tightBloom = exp(-r / (rad * 1.55)) * 0.72;
+    float streak = anamorphicStreak(d, 0.14 * u_blueStr, 140.0);
+
+    vec3 bCol = vec3(0.02, 0.28, 0.98) * (tightBloom + sphereBody * (0.6 + swirlN * 1.5))
+              + vec3(0.22, 0.82, 1.0) * (fresnel * 1.9 + innerMask * swirlN * 1.1 + streak * 0.7)
+              + vec3(0.95, 0.99, 1.0) * (core * 2.2 + streak * 0.35);
+    col += bCol * u_blueStr;
+  }
+
+  // === B. 術式反轉「赫」 (Reversal: Red) — Blazing Crimson Pinpoint Star ===
+  if (u_redStr > 0.01 && u_purpleT <= 0.001) {
+    vec2 d = (uv - u_redPos) * av;
+    float r = length(d);
+    float ang = atan(d.y, d.x);
+    float rad = 0.038 * (0.55 + 0.45 * u_redStr);
+
+    // Boiling outward crimson corona
+    float boil = fbm(vec2(ang * 4.0, r * 18.0 - u_time * 8.0));
+    float sphereBody = smoothstep(rad * (1.1 + (boil - 0.5) * 0.25), rad * 0.65, r);
+    float pinpoint = exp(-pow(r / (rad * 0.48), 2.2));
+    float tightBloom = exp(-r / (rad * 1.9)) * 0.78;
+
+    // Iconic Gojo vs Toji blazing crimson horizontal star flare!
+    float flare = anamorphicStreak(d, 0.26 * u_redStr, 115.0);
+
+    // Expanding crimson shockwave ring
+    float wp = fract(u_time * 1.9);
+    float pulseRing = exp(-abs(r - wp * 0.38) * 72.0) * (1.0 - wp);
+
+    vec3 rCol = vec3(0.88, 0.04, 0.12) * (tightBloom + sphereBody * (0.7 + boil * 1.5))
+              + vec3(1.0, 0.22, 0.28) * (flare * 1.65 + pulseRing * 1.1)
+              + vec3(1.0, 0.94, 0.92) * (pinpoint * 2.6 + flare * 0.65);
+    col += rCol * u_redStr;
+  }
+
+  // === C. 蒼 × 赫 融合蓄力 (Convergence Singularity) ===
+  if (u_converge > 0.01 && u_purpleT <= 0.001) {
+    vec2 d = (uv - u_centerPos) * av;
+    float r = length(d);
+    float ang = atan(d.y, d.x);
+    float rad = 0.032 + u_converge * 0.072;
+
+    float turb = fbm(vec2(ang * 3.0 - u_time * 7.5, log(r + 0.02) * 4.5 - u_time * 5.5));
+    float body = smoothstep(rad * (1.15 + (turb - 0.5) * 0.3), rad * 0.6, r);
+    float core = exp(-pow(r / (rad * 0.45), 2.2));
+    float rim = exp(-abs(r - rad * 0.96) * 65.0) * (0.6 + turb);
+    float bloom = exp(-r / (rad * 1.7)) * 0.7;
+    float flare = anamorphicStreak(d, 0.16 + u_converge * 0.28, 120.0);
+
+    vec3 mCol = vec3(0.45, 0.06, 0.92) * (bloom + body * (0.6 + turb * 1.6))
+              + vec3(0.85, 0.28, 1.0) * (rim * 1.7 + flare * 1.2)
+              + vec3(1.0, 0.97, 1.0) * (core * 2.4 + flare * 0.55);
+    col += mCol * u_converge;
+  }
+
+  // === D. 虛式「茈」 (Hollow Technique: Purple) — Iconic High-Contrast Anime Sphere ===
+  if (u_purpleT > 0.001) {
+    float t = u_purpleT;
+    vec2 d = (uv - pCenter) * av;
+    float r = length(d);
+    float ang = atan(d.y, d.x);
+
+    // 2-stage domain-warped swirling imaginary mass plasma INSIDE the sphere
+    vec2 pCoord = vec2(ang * 2.5 + u_time * 2.2, r * 9.0 - u_time * 4.8);
+    float warp = fbm(pCoord);
+    float veins = fbm(pCoord * 1.8 + vec2(warp * 2.2, -warp * 1.8) - vec2(0.0, u_time * 3.2));
+
+    // Crisp undulating spherical boundary (distinct blazing orb against dark space!)
+    float edgeR = pRad * (1.0 + (veins - 0.5) * 0.22);
+    float insideOrb = smoothstep(edgeR * 1.08, edgeR * 0.76, r);
+
+    // Deep abyssal dark-indigo outer void ring hugging the orb (creates crazy anime contrast!)
+    float abyssRing = smoothstep(edgeR * 1.85, edgeR * 0.95, r) * (1.0 - insideOrb);
+    col *= mix(1.0, 0.12, abyssRing * 0.85 * pAlpha);
+
+    // Inside the sphere: rich royal indigo -> electric violet -> swirling magenta veins -> blinding white core!
+    float radial = clamp(r / max(edgeR, 0.001), 0.0, 1.5);
+    float coreWhite = exp(-pow(radial / 0.42, 2.4));
+    float innerViolet = exp(-pow(radial / 0.82, 2.0));
+    float plasmaVeins = pow(max(0.0, veins), 1.55) * insideOrb;
+
+    // Blazing electric Fresnel boundary ring (signature anime orb rim!)
+    float rimGlow = exp(-abs(r - edgeR * 0.96) * 56.0) * (0.75 + 0.85 * veins);
+
+    // Controlled deep royal-purple bloom (exponential decay so background stays dramatic & dark!)
+    float outerBloom = exp(-max(0.0, r - edgeR * 0.85) / (pRad * 0.62)) * 0.68;
+
+    // Razor-sharp cinema anamorphic horizontal lens flare piercing through the orb!
+    float flareLen = (0.55 - t * 0.22) * u_purplePower;
+    float bigFlare = anamorphicStreak(d, max(0.12, flareLen), 92.0);
+
+    // Supersonic expanding shockwave ring
+    float shockR = pRad * 0.6 + t * 1.35;
+    float shockGlow = exp(-abs(r - shockR) * 52.0) * (1.0 - t) * 1.25;
+
+    vec3 deepIndigo = vec3(0.24, 0.02, 0.65);
+    vec3 royalPurple = vec3(0.62, 0.12, 0.98);
+    vec3 electricPink = vec3(0.95, 0.36, 1.0);
+    vec3 pureWhite = vec3(1.0, 0.98, 1.0);
+
+    // Darken inner turbulent pockets slightly for 3D volumetric depth inside the orb!
+    vec3 orbColor = deepIndigo * (outerBloom + insideOrb * 0.85)
+                  + royalPurple * (innerViolet * 1.15 + plasmaVeins * 2.2 + shockGlow * 0.8)
+                  + electricPink * (rimGlow * 2.1 + bigFlare * 1.15 + plasmaVeins * 0.7)
+                  + pureWhite * (coreWhite * 2.45 + rimGlow * 0.55 + bigFlare * 0.75 + shockGlow * 0.4);
+
+    // Replace underlying scene smoothly inside the opaque blinding core
+    col = mix(col, vec3(0.04, 0.01, 0.1), insideOrb * 0.88 * pAlpha);
+    col += orbColor * pAlpha;
+  }
+
+  // --- 5. CLEAN MAPPA 3-FRAME IMPACT FLASH (0..135ms) ---
+  if (u_impactPhase > 0.5 && u_impactPhase < 1.5) {
+    // Frame 1: High-contrast anime B&W manga impact frame with sharp radial ink streaks
+    float g = dot(col, vec3(0.299, 0.587, 0.114));
+    vec2 d = (uv - pCenter) * av;
+    float rays = smoothstep(0.68, 0.9, noise(vec2(atan(d.y, d.x) * 32.0, 1.5)));
+    float bw = smoothstep(0.28, 0.48, g + rays * 0.25);
+    col = mix(vec3(0.015, 0.01, 0.03), vec3(0.98, 0.97, 1.0), bw);
+  } else if (u_impactPhase >= 1.5 && u_impactPhase < 2.5) {
+    // Frame 2: Inverted negative void silhouette
+    float g = dot(col, vec3(0.299, 0.587, 0.114));
+    float inv = 1.0 - smoothstep(0.2, 0.55, g);
+    col = mix(vec3(0.02, 0.0, 0.06), vec3(0.92, 0.76, 1.0), inv);
+  } else if (u_impactPhase >= 2.5) {
+    // Frame 3: Brief electric-violet flash release
+    col = mix(col, vec3(0.82, 0.55, 1.0), 0.32);
+  }
+
+  // --- 6. ACES FILMIC TONE MAPPING (keeps cores pure white & halos deep saturated!) ---
+  col = (col * (2.51 * col + 0.03)) / (col * (2.43 * col + 0.59) + 0.14);
+  col = clamp(col, 0.0, 1.0);
+
+  // Fine anime film grain
+  float grain = (hash21(uv * u_res + fract(u_time) * 173.0) - 0.5) * 0.02;
+  col = clamp(col + grain, 0.0, 1.0);
+
+  gl_FragColor = vec4(col, 1.0);
+}
+`;
+
+export class AnimeShaderRenderer {
+  constructor(canvas) {
+    this.canvas = canvas;
+    this.gl = canvas.getContext('webgl', {
+      alpha: false,
+      antialias: false,
+      powerPreference: 'high-performance',
+      preserveDrawingBuffer: false
+    });
+    this.ready = false;
+    this.width = 1;
+    this.height = 1;
+    this.dpr = 1;
+
+    if (!this.gl) {
+      console.warn('WebGL unavailable; falling back to 2D-only VFX.');
+      return;
+    }
+
+    this._initGL();
+    this.resize();
+  }
+
+  _compile(type, src) {
+    const gl = this.gl;
+    const shader = gl.createShader(type);
+    gl.shaderSource(shader, src);
+    gl.compileShader(shader);
+    if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
+      console.error('Shader compile error:', gl.getShaderInfoLog(shader));
+      gl.deleteShader(shader);
+      return null;
+    }
+    return shader;
+  }
+
+  _initGL() {
+    const gl = this.gl;
+    const vs = this._compile(gl.VERTEX_SHADER, VERT_SRC);
+    const fs = this._compile(gl.FRAGMENT_SHADER, FRAG_SRC);
+    if (!vs || !fs) return;
+
+    const prog = gl.createProgram();
+    gl.attachShader(prog, vs);
+    gl.attachShader(prog, fs);
+    gl.linkProgram(prog);
+    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
+      console.error('Program link error:', gl.getProgramInfoLog(prog));
+      return;
+    }
+    this.program = prog;
+    gl.useProgram(prog);
+
+    const buf = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+    const posLoc = gl.getAttribLocation(prog, 'a_pos');
+    gl.enableVertexAttribArray(posLoc);
+    gl.vertexAttribPointer(posLoc, 2, gl.FLOAT, false, 0, 0);
+
+    this.videoTex = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, this.videoTex);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([8, 10, 16, 255]));
+
+    this.u = {
+      video: gl.getUniformLocation(prog, 'u_video'),
+      hasVideo: gl.getUniformLocation(prog, 'u_hasVideo'),
+      mirrored: gl.getUniformLocation(prog, 'u_mirrored'),
+      videoScale: gl.getUniformLocation(prog, 'u_videoScale'),
+      res: gl.getUniformLocation(prog, 'u_res'),
+      time: gl.getUniformLocation(prog, 'u_time'),
+      bluePos: gl.getUniformLocation(prog, 'u_bluePos'),
+      blueStr: gl.getUniformLocation(prog, 'u_blueStr'),
+      redPos: gl.getUniformLocation(prog, 'u_redPos'),
+      redStr: gl.getUniformLocation(prog, 'u_redStr'),
+      centerPos: gl.getUniformLocation(prog, 'u_centerPos'),
+      converge: gl.getUniformLocation(prog, 'u_converge'),
+      purpleT: gl.getUniformLocation(prog, 'u_purpleT'),
+      purplePower: gl.getUniformLocation(prog, 'u_purplePower'),
+      impactPhase: gl.getUniformLocation(prog, 'u_impactPhase'),
+      shake: gl.getUniformLocation(prog, 'u_shake')
+    };
+
+    gl.uniform1i(this.u.video, 0);
+    this.ready = true;
+  }
+
+  resize() {
+    if (!this.gl) return;
+    const rect = this.canvas.getBoundingClientRect();
+    this.width = Math.max(1, Math.floor(rect.width));
+    this.height = Math.max(1, Math.floor(rect.height));
+    // Keep WebGL backing store crisp and fast at 1.0x CSS pixels (silky 60fps on mobile!)
+    this.dpr = 1;
+    this.canvas.width = Math.floor(this.width * this.dpr);
+    this.canvas.height = Math.floor(this.height * this.dpr);
+    this.gl.viewport(0, 0, this.canvas.width, this.canvas.height);
+  }
+
+  render(params) {
+    if (!this.ready) return;
+    const gl = this.gl;
+    gl.useProgram(this.program);
+
+    let hasVideo = 0;
+    let scaleX = 1;
+    let scaleY = 1;
+
+    const video = params.video;
+    if (video && params.cameraActive && video.readyState >= 2 && video.videoWidth > 0 && video.videoHeight > 0) {
+      hasVideo = 1;
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, this.videoTex);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, video);
+
+      const vRatio = video.videoWidth / video.videoHeight;
+      const cRatio = this.width / Math.max(1, this.height);
+      if (vRatio > cRatio) {
+        scaleX = vRatio / cRatio;
+      } else {
+        scaleY = cRatio / vRatio;
+      }
+    }
+
+    gl.uniform1f(this.u.hasVideo, hasVideo);
+    gl.uniform1f(this.u.mirrored, params.mirrored ? 1 : 0);
+    gl.uniform2f(this.u.videoScale, scaleX, scaleY);
+    gl.uniform2f(this.u.res, this.canvas.width, this.canvas.height);
+    gl.uniform1f(this.u.time, params.time);
+
+    gl.uniform2f(this.u.bluePos, params.bluePos.x, params.bluePos.y);
+    gl.uniform1f(this.u.blueStr, params.blueStr);
+    gl.uniform2f(this.u.redPos, params.redPos.x, params.redPos.y);
+    gl.uniform1f(this.u.redStr, params.redStr);
+    gl.uniform2f(this.u.centerPos, params.centerPos.x, params.centerPos.y);
+    gl.uniform1f(this.u.converge, params.converge);
+    gl.uniform1f(this.u.purpleT, params.purpleT);
+    gl.uniform1f(this.u.purplePower, params.purplePower);
+    gl.uniform1f(this.u.impactPhase, params.impactPhase);
+    gl.uniform2f(this.u.shake, params.shakeX, params.shakeY);
+
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  }
+}

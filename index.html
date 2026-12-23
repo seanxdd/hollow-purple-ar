@@ -14,17 +14,17 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&family=Noto+Serif+TC:wght@600;700;900&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css" />
+  <link rel="stylesheet" href="./styles.css?v=4" />
 </head>
 <body>
   <main class="stage" id="stage">
-    <!-- Live Camera Feed -->
+    <!-- Live Camera Feed (sampled directly by WebGL shader for real-time gravitational lensing) -->
     <video id="cameraVideo" class="camera-video" playsinline muted autoplay></video>
 
-    <!-- Fallback / Simulator Atmospheric Backdrop -->
-    <div id="simBackdrop" class="sim-backdrop" aria-hidden="true"></div>
+    <!-- WebGL GPU Shader Canvas (warped camera + FBM turbulent plasma + anamorphic flares + impact frames) -->
+    <canvas id="glCanvas" class="gl-canvas"></canvas>
 
-    <!-- Real-time 60fps VFX & Hand Skeleton Canvas -->
+    <!-- Foreground 60fps Anime Ink, Forked Lightning, Debris & Hand Skeleton Canvas -->
     <canvas id="vfxCanvas" class="vfx-canvas"></canvas>
 
     <!-- Dramatic Technique Cut-In Banner -->
@@ -215,6 +215,6 @@
     </div>
   </main>
 
-  <script type="module" src="./js/app.js"></script>
+  <script type="module" src="./js/app.js?v=4"></script>
 </body>
 </html>
