@@ -7,7 +7,7 @@
  *   and subtle dark rubble specks.
  */
 
-import { AnimeShaderRenderer } from './shader.js?v=6';
+import { AnimeShaderRenderer } from './shader.js?v=7';
 
 const HAND_CONNECTIONS = [
   [0, 1], [1, 2], [2, 3], [3, 4],
@@ -47,11 +47,16 @@ export class HollowPurpleVFX {
 
   resize() {
     const rect = this.canvas.getBoundingClientRect();
-    this.width = Math.max(1, Math.floor(rect.width));
-    this.height = Math.max(1, Math.floor(rect.height));
-    this.dpr = Math.min(window.devicePixelRatio || 1, 2);
-    this.canvas.width = Math.floor(this.width * this.dpr);
-    this.canvas.height = Math.floor(this.height * this.dpr);
+    const w = Math.max(1, Math.round(rect.width));
+    const h = Math.max(1, Math.round(rect.height));
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    if (w !== this.width || h !== this.height || dpr !== this.dpr || this.canvas.width !== Math.floor(w * dpr)) {
+      this.width = w;
+      this.height = h;
+      this.dpr = dpr;
+      this.canvas.width = Math.floor(this.width * this.dpr);
+      this.canvas.height = Math.floor(this.height * this.dpr);
+    }
     this.glRenderer.resize();
   }
 
@@ -162,6 +167,7 @@ export class HollowPurpleVFX {
   }
 
   render(dt, snap, landmarks = null, videoInfo = {}) {
+    this.resize();
     const safeDt = Math.min(dt, 0.05);
     this.time += safeDt;
 

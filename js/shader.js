@@ -388,7 +388,14 @@ void main() {
   float grain = (hash21(uv * u_res + fract(u_time) * 173.0) - 0.5) * 0.02;
   col = clamp(col + grain, 0.0, 1.0);
 
-  gl_FragColor = vec4(col, 1.0);
+  // In live camera mode, stay transparent when idle so native iOS/Android Retina video is 100% untouched
+  float outAlpha = 1.0;
+  if (u_hasVideo > 0.5) {
+    float fxAmt = max(max(u_blueStr, u_redStr), max(u_converge, max(activeFade, step(0.5, u_impactPhase))));
+    outAlpha = smoothstep(0.0, 0.16, fxAmt);
+  }
+
+  gl_FragColor = vec4(col, outAlpha);
 }
 `;
 
@@ -396,7 +403,8 @@ export class AnimeShaderRenderer {
   constructor(canvas) {
     this.canvas = canvas;
     this.gl = canvas.getContext('webgl', {
-      alpha: false,
+      alpha: true,
+      premultipliedAlpha: false,
       antialias: false,
       powerPreference: 'high-performance',
       preserveDrawingBuffer: false
@@ -404,7 +412,7 @@ export class AnimeShaderRenderer {
     this.ready = false;
     this.width = 1;
     this.height = 1;
-    this.dpr = 1;
+    this.dpr = Math.min(window.devicePixelRatio || 1, 2);
 
     if (!this.gl) {
       console.warn('WebGL unavailable; falling back to 2D-only VFX.');
@@ -488,9 +496,15 @@ export class AnimeShaderRenderer {
   resize() {
     if (!this.gl) return;
     const rect = this.canvas.getBoundingClientRect();
-    this.width = Math.max(1, Math.floor(rect.width));
-    this.height = Math.max(1, Math.floor(rect.height));
-    this.dpr = 1;
+    const w = Math.max(1, Math.round(rect.width));
+    const h = Math.max(1, Math.round(rect.height));
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    if (w === this.width && h === this.height && dpr === this.dpr && this.canvas.width === Math.floor(w * dpr)) {
+      return;
+    }
+    this.width = w;
+    this.height = h;
+    this.dpr = dpr;
     this.canvas.width = Math.floor(this.width * this.dpr);
     this.canvas.height = Math.floor(this.height * this.dpr);
     this.gl.viewport(0, 0, this.canvas.width, this.canvas.height);
@@ -499,14 +513,31 @@ export class AnimeShaderRenderer {
   render(params) {
     if (!this.ready) return;
     const gl = this.gl;
+
+    // Keep backing resolution locked to live CSS viewport (handles iOS Safari 100dvh toolbar shifts!)
+    this.resize();
+
+    const video = params.video;
+    const hasLiveCamera = Boolean(
+      video && params.cameraActive && video.readyState >= 2 && video.videoWidth > 0 && video.videoHeight > 0
+    );
+
+    // Fast path: when camera is live and no technique VFX is active, clear WebGL transparent
+    // so the native hardware Retina <video> shows through untouched at 100% clarity & aspect ratio!
+    const fxActive = params.blueStr > 0.005 || params.redStr > 0.005 || params.converge > 0.005 || params.purpleT > 0.001 || params.impactPhase > 0.5;
+    if (hasLiveCamera && !fxActive) {
+      gl.clearColor(0, 0, 0, 0);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+      return;
+    }
+
     gl.useProgram(this.program);
 
     let hasVideo = 0;
     let scaleX = 1;
     let scaleY = 1;
 
-    const video = params.video;
-    if (video && params.cameraActive && video.readyState >= 2 && video.videoWidth > 0 && video.videoHeight > 0) {
+    if (hasLiveCamera) {
       hasVideo = 1;
       gl.activeTexture(gl.TEXTURE0);
       gl.bindTexture(gl.TEXTURE_2D, this.videoTex);

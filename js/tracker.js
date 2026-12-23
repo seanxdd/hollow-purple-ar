@@ -67,33 +67,57 @@ export class HandTracker {
       throw new Error('此瀏覽器不支援相機存取（請確認使用 HTTPS 網址並授權相機）。');
     }
 
-    const constraints = {
+    // Request native HD matching current screen orientation (never set restrictive max height that breaks iOS portrait!)
+    const isPortrait = window.innerHeight >= window.innerWidth;
+    const primaryConstraints = {
       audio: false,
       video: {
         facingMode: { ideal: facingMode },
-        width: { ideal: 960, max: 1280 },
-        height: { ideal: 720, max: 960 },
+        width: { ideal: isPortrait ? 1080 : 1280 },
+        height: { ideal: isPortrait ? 1920 : 720 },
         frameRate: { ideal: 30, max: 60 }
       }
     };
 
     try {
-      this.stream = await navigator.mediaDevices.getUserMedia(constraints);
+      this.stream = await navigator.mediaDevices.getUserMedia(primaryConstraints);
     } catch (err) {
-      // Fallback to any available camera if requested facingMode unavailable
-      this.stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: true });
-      const track = this.stream.getVideoTracks()[0];
-      const settings = track && track.getSettings ? track.getSettings() : {};
-      if (settings.facingMode) {
-        this.facingMode = settings.facingMode;
-        this.mirrored = this.facingMode === 'user';
+      // Clean fallback preserving facingMode without resolution lock
+      try {
+        this.stream = await navigator.mediaDevices.getUserMedia({
+          audio: false,
+          video: { facingMode: { ideal: facingMode } }
+        });
+      } catch (_) {
+        this.stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: true });
       }
+    }
+
+    const track = this.stream.getVideoTracks()[0];
+    const settings = track && track.getSettings ? track.getSettings() : {};
+    if (settings.facingMode) {
+      this.facingMode = settings.facingMode;
+      this.mirrored = this.facingMode === 'user';
     }
 
     this.video.srcObject = this.stream;
     this.video.setAttribute('playsinline', 'true');
     this.video.muted = true;
     await this.video.play();
+
+    // Wait briefly until iOS Safari populates real videoWidth / videoHeight
+    if (this.video.videoWidth === 0 || this.video.videoHeight === 0) {
+      await new Promise((resolve) => {
+        const done = () => {
+          this.video.removeEventListener('loadedmetadata', done);
+          this.video.removeEventListener('resize', done);
+          resolve();
+        };
+        this.video.addEventListener('loadedmetadata', done, { once: true });
+        this.video.addEventListener('resize', done, { once: true });
+        setTimeout(done, 800);
+      });
+    }
 
     this.cameraActive = true;
     this.lastVideoTime = -1;

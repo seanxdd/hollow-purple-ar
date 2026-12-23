@@ -1,7 +1,7 @@
-import { CursedAudioEngine } from './audio.js?v=6';
-import { classifyHandPose, HollowPurpleStateMachine } from './gesture.js?v=6';
-import { HollowPurpleVFX } from './vfx.js?v=6';
-import { HandTracker, buildSyntheticHand } from './tracker.js?v=6';
+import { CursedAudioEngine } from './audio.js?v=7';
+import { classifyHandPose, HollowPurpleStateMachine } from './gesture.js?v=7';
+import { HollowPurpleVFX } from './vfx.js?v=7';
+import { HandTracker, buildSyntheticHand } from './tracker.js?v=7';
 
 const el = {
   stage: document.getElementById('stage'),
@@ -345,6 +345,10 @@ window.addEventListener('keydown', (e) => {
 });
 
 window.addEventListener('resize', () => vfx.resize());
+if (window.visualViewport) {
+  window.visualViewport.addEventListener('resize', () => vfx.resize());
+}
+window.addEventListener('orientationchange', () => setTimeout(() => vfx.resize(), 180));
 
 function updateHUD(snap) {
   // Fill bars
